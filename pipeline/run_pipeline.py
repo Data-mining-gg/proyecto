@@ -1,3 +1,4 @@
+"""Pipeline E2: de staging al DW poblado."""
 from __future__ import annotations
 
 import os
