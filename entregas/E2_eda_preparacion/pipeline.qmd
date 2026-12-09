@@ -183,5 +183,4 @@ python run_pipeline.py --perfil muestra --backend local
 | Fecha | Quién | Sistema | Resultado | Tiempo |
 |---|---|---|---|---|
 | 9 de diciembre de 2026 | Cimmino Yáñez Nicholas Joseph | Arch Linux, Python 3.14.8 | Corre los 8 pasos; 20 de 20 validaciones cumplen | 12 s |
-|---|---|---|---|---|
 | 8 de diciembre de 2026 | Benítez Pérez Kristian Leonel (autor) | Arch Linux, Python 3.13 | Corre los 8 pasos; 20 de 20 validaciones cumplen | 18 s |
