@@ -20,3 +20,13 @@ env/
 /docs/
 
 **/*.quarto_ipynb
+
+pipeline/data/raw/
+pipeline/data/staging/
+pipeline/salidas/
+*.duckdb
+*.duckdb.wal
+
+*.json.key
+credenciales*.json
+service-account*.json

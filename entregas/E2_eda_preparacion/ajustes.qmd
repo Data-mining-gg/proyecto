@@ -1,0 +1,39 @@
+---
+title: "Ajustes a E1 (E1 v2)"
+subtitle: "E2 · Ajustes y pivote"
+---
+
+Al poblar el DW y correr las vistas con datos reales encontramos dos errores en el SQL de E1 y
+algunas cosas que en E1 no habíamos definido. La versión 2 está en
+[`sql/`](https://github.com/Data-mining-gg/proyecto/tree/main/sql) en la raíz del repo (es la que
+usa el pipeline); la versión original se quedó sin cambios en
+`entregas/E1_arquitectura_dw/sql/`, y la página de [E1](../E1_arquitectura_dw/index.qmd) tampoco
+se modificó.
+
+## Qué cambió
+
+| # | Qué encontramos | Antes (E1) | Después (E1 v2) | Archivo |
+|---|---|---|---|---|
+| 1 | La vista de P1 partía la ventana por `cuenta_key`, pero `cuenta_key` es una **versión** SCD2 de la cuenta. Así el "historial" se reiniciaba cada vez que la cuenta cambiaba de versión | `PARTITION BY fuente_key, cuenta_perfil_key` | Se une con `dim_cuenta` y se parte por `id_cuenta_natural`. Comprobamos que da el mismo historial que el cálculo en pandas (Tabla 24 del [pipeline](pipeline.qmd)) | `consultas_mart.sql` |
+| 2 | La vista de P2 calculaba el monto medio también en el nivel "sintético / real", que junta IEEE-CIS (USD) con ULB (EUR) | `AVG(monto)` en los tres niveles de `GROUPING SETS` | El monto medio solo se calcula cuando hay una fuente; en el nivel sintético/real queda vacío | `consultas_mart.sql` |
+| 3 | En E1 dijimos que `dim_cuenta` era SCD2, pero no cuándo se crea una versión nueva ni qué perfil lleva | Sin regla | Una versión por cuenta y **semana con actividad**; `perfil_*` resume las transacciones de la cuenta **antes** de esa semana. Así ninguna transacción se compara con un perfil que ya la incluye (eso sería fuga) | `ddl_dw.sql` y `pipeline/src/carga.py` |
+| 4 | La cuenta desconocida (`cuenta_key = 0`) tenía `fuente_key NOT NULL` pero no pertenece a ninguna fuente | Sin valor definido | `dim_fuente` tiene un miembro 0, "(sin fuente)", que es la práctica usual para miembros desconocidos | `ddl_dw.sql` |
+| 5 | PaySim y ULB no traen identificador de transacción, y el hecho lo usa en su llave | Sin regla | PaySim: `step-nameOrig-nameDest` (comprobamos que es único). ULB: un hash de los 31 valores de la fila, que es estable entre cargas; las filas duplicadas dan el mismo hash, y por eso se detectan | `pipeline/src/ingesta.py` |
+| 6 | Las variables propias de cada fuente que pasaron la reducción no tenían lugar en la estrella (en E1 se iban a quedar en staging) | Solo en staging | Tres tablas `caracteristicas_paysim`, `_ieee` y `_ulb`, con la misma llave que el hecho (1 a 1). Staging se queda con los datos crudos y estas tablas guardan la versión limpia y reducida para el modelado | Las crea `carga.py` |
+| 7 | Hacían falta consultas para validar y para mostrar los resultados de las vistas | No existían | `validaciones.sql` y `resultados_mart.sql` | `sql/` |
+
+## Qué no cambió
+
+- **El grano** (una fila por transacción), las cuatro dimensiones, las medidas del hecho y los tres
+  datasets (`fraude_staging`, `fraude_dw`, `fraude_mart`).
+- **Las preguntas.** P1 sigue siendo la misma que ajustamos en E1 (perfilar la cuenta destino en
+  PaySim y la tarjeta en IEEE-CIS). Lo que cambia es su estado de cobertura, que ahora está
+  respaldado por el EDA: en PaySim hay que separar las cuentas sin historial (H1) y en IEEE-CIS el
+  perfil de monto no separa el fraude con la llave aproximada (H6). Eso está en la
+  [trazabilidad](trazabilidad.qmd).
+
+## ¿Hubo pivote?
+
+No. Los ajustes corrigen el SQL y completan definiciones que faltaban, pero el objetivo de minería
+(detectar anomalías contra el historial de cada cuenta y calibrar una confianza) y el criterio de
+éxito de E0 se quedan igual. Por eso no hay `pivote.qmd` ni E0 v2.

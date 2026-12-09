@@ -1,0 +1,44 @@
+---
+title: "Matriz de trazabilidad (actualizada)"
+subtitle: "E2"
+---
+
+Es la [matriz de E1](../E1_arquitectura_dw/trazabilidad.qmd) extendida con lo que aprendimos en E2.
+Sigue revisándose en los dos sentidos: cada pregunta tiene un estado respaldado por evidencia, y
+cada variable que conservamos responde al menos a una pregunta.
+
+## De la pregunta a la evidencia
+
+| Pregunta | Variables y métricas | Hallazgo del EDA | Decisión de preparación | Estado en E1 | Estado actualizado |
+|---|---|---|---|---|---|
+| **P1 (ajustada en E1)**: ¿qué transacciones se comportan como anómalas respecto al historial de su cuenta (destino en PaySim, tarjeta en IEEE-CIS), y con qué confianza? | `monto`, `n_previas`, `z_monto`, `supera_max_historico`, `horas_desde_previa`, `sin_historial`; `dim_cuenta` (SCD2), `dim_fecha`; vista `vw_p1` | **H1**: 64.7 % de los fraudes de PaySim va a cuentas sin historial (Fig. 9). **H6**: en PaySim `z_monto > 3` multiplica la tasa de fraude por 7; en IEEE-CIS no cambia (Tabla 26). Gini de actividad por cuenta de 0.84 en IEEE-CIS (Fig. 5) | Conservar las variables de historial y `sin_historial`; no quitar atípicos; perfil SCD2 calculado solo con transacciones anteriores (sin fuga); corregir la ventana de la vista (ajuste 1) | Parcial | **Cubierta en PaySim, en dos partes** (cuentas sin historial / con historial). **Parcial en IEEE-CIS**: la llave aproximada junta personas y el perfil de monto no separa el fraude. La calibración de la confianza sigue para el modelado |
+| **P2**: ¿qué variables separan fraude de legítimo con etiquetas reales, y sirve eso para validar P1? | `es_fraude`, `monto`; `dim_fuente.es_sintetica`, `dim_tipo_transaccion`; tablas `caracteristicas_*`; vista `vw_p2` | **H5**: el monto separa el fraude en PaySim (mediana 5.7 veces mayor) pero no en IEEE-CIS (1.1) ni en ULB (0.4) (Fig. 1). **H4**: los faltantes de `addr1` y de identity cuadruplican la tasa de fraude (Fig. 4). Variables con mayor V: `V317`, `C4`, `C12`, `C7` en IEEE-CIS; `V14`, `V4`, `V12` en ULB (Fig. 14) | Indicadores `addr1_faltante` y `tiene_identity`; chi-cuadrada + Spearman + PCA por fuente; 49 componentes para las V de IEEE-CIS | Cubierta | **Cubierta.** Ya hay una lista concreta de variables por fuente (Tabla 18), lista para el modelado |
+| **P3**: ¿dónde poner los umbrales alto, medio y bajo para que el costo esperado sea mínimo? | `monto`, `es_fraude`, `es_marcada_por_regla`; deciles de monto; vista `vw_p3` | **H7**: la regla fija atrapa 1 de 835 fraudes (0.05 % del dinero). Gini del monto de 0.69 a 0.75; el decil más alto de transferencias concentra el 95 % del dinero defraudado (Tabla 29) | Conservar los montos altos; marcar `monto_en_tope`; no submuestrear (el desbalance real se necesita para estimar el costo) | Parcial | **Parcial.** La línea base y la concentración del costo ya están medidas. Los umbrales necesitan el score calibrado del modelado |
+| **P4**: ¿qué tan estable es el perfil normal de una cuenta con el tiempo y cómo se degrada el modelo? | `es_fraude`, `monto`, `semana_relativa`; versiones de `dim_cuenta`; vista `vw_p4` | **H3**: en PaySim la tasa de fraude semanal sube de 0.07 % a 1.2 % porque el volumen legítimo cae 95 % (Fig. 7). En IEEE-CIS la mezcla de productos cambia en el primer mes (entropía de 0.55 a 0.80 y después 0.28 a 0.44, Fig. 6) y las cuentas "nuevas" bajan de 42 % a 3 % (Tabla 30) | Partición temporal 80/20 por fuente; todo lo que aprende de los datos se ajusta solo con entrenamiento | Parcial | **Parcial.** Se puede medir en IEEE-CIS (26 semanas), con cuidado en el primer mes. En PaySim el cambio es un efecto del simulador y no sirve para P4. Sin fechas reales no hay estacionalidad |
+
+## De cada variable conservada a la pregunta
+
+### En el esquema estrella
+
+| Elemento | Preguntas | ¿Huérfano? |
+|---|---|---|
+| `dim_fecha` | P1 (orden del historial), P3, P4 (semanas) | No |
+| `dim_cuenta` (SCD2) | P1 (perfil previo), P4 (versiones y cuentas nuevas) | No |
+| `dim_tipo_transaccion` | P2, P3 | No |
+| `dim_fuente` | P2 (sintético contra real), P3 y P4 (separar monedas y periodos) | No |
+| `num_transacciones`, `monto`, `es_fraude` | P1 a P4 | No |
+| `es_marcada_por_regla` | P3 (línea base, H7) | No |
+| `saldo_origen_antes`, `saldo_origen_despues` | Ninguna como variable de modelo. Se quedan como control de la fuga (H2) | Justificadas como control de calidad, igual que en E1 |
+
+### En las tablas de características
+
+| Variables | Fuente | Preguntas |
+|---|---|---|
+| `n_previas`, `z_monto`, `supera_max_historico`, `horas_desde_previa`, `sin_historial` | PaySim (e IEEE-CIS, salvo `sin_historial` y `supera_max_historico`) | P1 |
+| `amount`, `monto_en_tope`, `es_destino_comercio`, `hora_del_dia` | PaySim | P1, P2, P3 |
+| `card2`-`card6`, `addr1`, `addr2`, `dist1`, dominios de correo, `C*`, `D*`, `M*`, `id_*`, `Device*`, `addr1_faltante`, `tiene_identity` | IEEE-CIS | P2; `addr1_faltante` también P1 (calidad de la llave) |
+| `v_pc1`-`v_pc49` (componentes de las V) | IEEE-CIS | P2 |
+| `V1`-`V28` (salvo `V15`, `V22` y `V26`), `Amount`, `monto_cero`, `hora_del_dia` | ULB | P2, P3 |
+
+No queda ninguna variable conservada sin pregunta. Las descartadas tienen su motivo en la
+[tabla de decisión por variable](preparacion.qmd#tabla-de-decisión-por-variable).

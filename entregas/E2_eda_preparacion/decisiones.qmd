@@ -1,0 +1,164 @@
+---
+title: "Qué hicimos con los datos y por qué"
+subtitle: "E2 · Documento de decisiones (para no especialistas)"
+---
+
+Este documento es para la persona responsable de prevención de fraude de la fintech (el
+*stakeholder* de E0), no para alguien de datos. Explica qué encontramos al revisar los datos, qué
+hicimos con ellos y qué significa eso para las preguntas que nos planteó. Las palabras técnicas que
+no pudimos evitar están en el [glosario](#glosario) al final.
+
+## Qué queremos lograr
+
+La meta del proyecto no es solo encontrar fraude: es encontrarlo **sin castigar a los clientes
+honestos**. El sistema que se va a construir le pondrá a cada transacción un nivel de confianza:
+si es casi seguro que es fraude, se bloquea sola; si hay duda, la revisa una persona; si no, pasa.
+Acordamos en E0 que funcionará bien si logra tres cosas al mismo tiempo:
+
+1. **Bloquear al menos el 70 % del dinero robado.** Contamos dinero y no número de casos, porque
+   atrapar un fraude de 10 millones importa más que atrapar cien de 50 pesos.
+2. **Bloquear por error a menos de 5 de cada 1,000 clientes legítimos.**
+3. **Mandar a revisión humana como máximo el 3 % de las transacciones**, para no saturar al equipo.
+
+Todas las decisiones de abajo se tomaron pensando en estas tres metas.
+
+## Con qué datos trabajamos
+
+Usamos tres conjuntos públicos de transacciones en los que ya se sabe cuáles fueron fraude:
+
+- **PaySim**: un simulador de pagos por celular. Usamos 635 mil transacciones de 31 días; 835 son
+  fraude (1 de cada 760).
+- **IEEE-CIS**: compras reales en línea en Estados Unidos. Usamos 70 mil transacciones de 6 meses;
+  2,250 son fraude (1 de cada 31).
+- **ULB**: compras reales con tarjeta en Europa. 285 mil transacciones de 2 días; 492 son fraude.
+
+Ninguno es de una fintech mexicana, así que lo que mostramos es un **método** que después se
+puede aplicar a los datos de la empresa, no un diagnóstico de la empresa.
+
+## Las decisiones importantes
+
+### 1. Guardamos solo 1 de cada 10 cuentas, pero completas
+
+- **Qué encontramos.** Los archivos originales pesan 494 y 683 MB, y la herramienta que usamos
+  (BigQuery, en su versión gratuita) solo acepta archivos de unos 100 MB.
+- **Qué hicimos.** Elegimos 1 de cada 10 cuentas y nos quedamos con **todas** sus transacciones.
+- **Por qué así.** La pregunta principal (P1) compara cada transacción contra la historia de su
+  cuenta. Si eligiéramos transacciones sueltas, una cuenta con 10 movimientos se quedaría con 1 y ya
+  no tendría historia. Comprobamos que la muestra se parece a los datos completos: en PaySim las
+  diferencias en monto, tipo, hora y proporción de fraude son menores a 0.2 %.
+- **Qué se pierde.** En IEEE-CIS la muestra quedó con un poco más de compras del producto principal
+  (79 % contra 75 %) y un poco menos fraude (3.2 % contra 3.5 %), porque unas pocas tarjetas tienen
+  miles de compras. Lo tomamos en cuenta al comparar.
+
+### 2. No borramos las transacciones "raras"
+
+- **Qué encontramos.** Una de cada 20 transacciones de PaySim tiene un monto mucho más alto de lo
+  normal. Entre ellas, el fraude es **9 veces más frecuente** que en el resto.
+- **Qué hicimos.** Las dejamos todas.
+- **Por qué así.** Lo que se busca es justamente lo raro. En muchos análisis se recortan los valores
+  extremos para que no "ensucien" los promedios, pero aquí eso sería borrar el fraude. Para que los
+  montos enormes no dominen los cálculos usamos una escala logarítmica (que comprime los números
+  grandes), sin quitar ninguna transacción.
+- **Qué cambia.** Nada se pierde. El riesgo es que algunos montos altos legítimos parezcan
+  sospechosos; eso se mide en la fase de modelado.
+
+### 3. Dejamos fuera los saldos de las cuentas de PaySim
+
+- **Qué encontramos.** En el 98 % de los fraudes el monto es exactamente todo el saldo de la
+  cuenta, que queda en cero. En las transacciones legítimas eso no pasa nunca.
+- **Qué hicimos.** No usamos los saldos para buscar fraude; solo los guardamos para revisión.
+- **Por qué así.** Parece una señal perfecta, pero es una trampa: el simulador escribe el saldo
+  *después* de saber que fue fraude. Un sistema que aprendiera con eso funcionaría en el simulador
+  y fallaría con datos reales. El propio autor del simulador lo advierte.
+- **Qué cambia.** Perdemos una señal que se ve muy fuerte, pero era falsa.
+
+### 4. Los datos faltantes que dicen algo se quedan como información
+
+- **Qué encontramos.** En IEEE-CIS a 7.6 % de las compras le falta la dirección de la tarjeta. En
+  esas compras el fraude es **11 %**; en las que sí tienen dirección es 2.5 %. Algo parecido pasa
+  con la información del dispositivo: solo el 20 % de las compras la tiene, y ahí el fraude es 7.4 %.
+- **Qué hicimos.** No rellenamos los huecos ni borramos esas compras. Agregamos una marca que dice
+  "aquí faltaba la dirección" o "aquí no hay datos del dispositivo".
+- **Por qué así.** Si rellenáramos la dirección con la más común, el sistema ya no vería que *falta*,
+  que es justo lo sospechoso. Si borráramos esas compras, perderíamos una cuarta parte de los
+  fraudes de IEEE-CIS.
+- **Qué cambia.** Ganamos una señal. El riesgo es que, en otra empresa, los datos falten por otras
+  razones y esta señal no se repita.
+
+### 5. Quitamos 1,081 transacciones repetidas
+
+- **Qué encontramos.** En ULB hay 1,081 transacciones idénticas a otra en todo: mismo segundo, mismo
+  monto y mismos datos. 19 de ellas eran fraude.
+- **Qué hicimos.** Dejamos una sola copia de cada una.
+- **Por qué así.** Son la misma transacción registrada dos veces; contarlas doble inflaría los
+  resultados. Además, el almacén de datos exige que cada transacción aparezca una sola vez.
+- **Qué cambia.** La proporción de fraude en ULB pasa de 0.173 % a 0.167 %. Los 19 fraudes no se
+  pierden: su copia original sigue ahí.
+
+### 6. Unificamos datos escritos de varias formas
+
+- **Qué encontramos.** El correo de los clientes de IEEE-CIS viene con 56 escrituras distintas, pero
+  son unas 10 empresas: `gmail` y `gmail.com`, o `hotmail.com`, `hotmail.es`, `outlook.com` y
+  `live.com.mx`, que son todas de Microsoft.
+- **Qué hicimos.** Agrupamos cada correo por empresa y juntamos las que tienen menos de 1 % de las
+  compras en "otros".
+- **Por qué así.** Separadas parecen 56 cosas distintas cuando no lo son, y las muy raras no tienen
+  suficientes casos para concluir nada.
+- **Qué cambia.** Se pierde el detalle de dominios poco comunes.
+
+### 7. Nos quedamos con las variables que sí dicen algo
+
+- **Qué encontramos.** IEEE-CIS trae 434 columnas, muchas anónimas (el banco no dice qué son) y
+  muchas que repiten casi lo mismo que otras.
+- **Qué hicimos.** Revisamos cada columna con tres pruebas: si tiene relación con el fraude, si
+  repite a otra y si se puede resumir. Quedaron 265 de 442 en IEEE-CIS. Las 180 columnas anónimas que
+  sí servían se resumieron en 49 "componentes" que guardan el 90 % de su información. En PaySim y
+  ULB se quitaron muy pocas.
+- **Por qué así.** Menos columnas hacen que el sistema sea más rápido y más fácil de revisar, sin
+  perder lo que importa. Las columnas que tienen nombre y se entienden se quedaron tal cual.
+- **Qué cambia.** Las 49 componentes no se pueden explicar una por una; como las columnas
+  originales ya eran anónimas, no se pierde nada que antes se pudiera explicar.
+
+### 8. Separamos el pasado del futuro desde ahora
+
+- **Qué hicimos.** Ordenamos las transacciones por fecha y apartamos el 20 % más reciente como
+  "periodo de prueba". Todo lo que aprendimos de los datos (qué categorías son raras, cómo resumir
+  las columnas) se calculó solo con el 80 % más antiguo. La proporción 80/20 es la usual; revisamos
+  que deje suficientes fraudes para probar (más de 400 en cada uno de los dos conjuntos principales).
+- **Por qué así.** El sistema de la empresa va a decidir sobre transacciones que todavía no han
+  pasado. Si lo probáramos con datos que ya "vio", parecería mejor de lo que es.
+
+## Lo que esto significa para las preguntas de E0
+
+- **P1 (¿qué transacciones se salen de lo normal para su cuenta?).** Funciona en PaySim: cuando una
+  cuenta recibe un monto muy distinto a lo que suele recibir, el fraude es 7 veces más frecuente.
+  Pero encontramos algo que no esperábamos: **dos de cada tres fraudes van a cuentas que nunca
+  habían recibido nada**, así que no hay historia contra la cual comparar. La respuesta tendrá dos
+  partes: cuentas nuevas y cuentas con historia. En IEEE-CIS no encontramos la relación, porque ahí
+  no hay forma exacta de saber qué compras son de la misma persona.
+- **P2 (¿qué distingue al fraude con datos reales?).** Lo que distingue al fraude en el simulador
+  (montos mucho más altos) no se repite en los datos reales. Esto confirma que hay que validar
+  todo en datos reales.
+- **P3 (¿dónde poner los límites de bloqueo y revisión?).** La regla fija actual de PaySim casi no
+  detecta nada: atrapa 1 de 835 fraudes. Además, el 10 % de transferencias más grandes concentra el
+  95 % del dinero defraudado, así que acertar en las transacciones grandes vale mucho más.
+- **P4 (¿qué tan estable es el comportamiento en el tiempo?).** Solo se puede medir en IEEE-CIS. En
+  PaySim la proporción de fraude sube mucho al final del mes, pero es porque el simulador genera
+  menos transacciones legítimas, no porque cambie el fraude.
+
+**Riesgos que quedan:** los datos no son mexicanos, uno de los tres es simulado, y en IEEE-CIS la
+"cuenta" es una aproximación que puede juntar a varias personas.
+
+## Glosario {#glosario}
+
+| Término | Qué quiere decir aquí |
+|---|---|
+| Atípico | Un valor muy alejado de los demás, por ejemplo un monto 50 veces mayor que el típico |
+| Imputar | Rellenar un dato que falta con un valor estimado, como el más común |
+| Fuga de información | Usar para decidir algo que en la vida real todavía no se sabría en ese momento |
+| Variable | Una columna de la tabla: el monto, la hora, el tipo de transacción |
+| Componente principal | Una columna nueva que resume a varias columnas parecidas en una sola |
+| Muestra por conglomerados | Elegir grupos completos (aquí, cuentas con todas sus transacciones) en vez de filas sueltas |
+| Escala logarítmica | Una forma de mostrar números que comprime los muy grandes; sirve cuando unos montos son de 10 y otros de 10 millones |
+| Grano | Qué representa cada fila del almacén de datos; aquí, una transacción |
+| Almacén de datos (DW) | La base de datos organizada donde quedan los datos limpios para consultarlos |

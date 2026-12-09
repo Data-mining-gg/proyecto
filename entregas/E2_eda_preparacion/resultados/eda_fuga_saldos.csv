@@ -1,0 +1,3 @@
+clase,n,monto_igual_saldo_origen,saldo_origen_queda_en_cero,saldo_no_cuadra_origen,destino_con_saldos_en_cero,monto_igual_10M,monto_mayor_10M
+Legítima,634311,0.0,0.5669285255970652,0.799032335873097,0.36381680279862716,251,254
+Fraude,835,0.9832335329341317,0.9832335329341317,0.0023952095808383233,0.5041916167664671,28,0

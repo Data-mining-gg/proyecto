@@ -1,0 +1,185 @@
+---
+title: "Pipeline reproducible y carga al DW"
+subtitle: "E2 · Parte C"
+---
+
+## 1. Cómo está armado
+
+El código está en [`pipeline/`](https://github.com/Data-mining-gg/proyecto/tree/main/pipeline) y
+el SQL en [`sql/`](https://github.com/Data-mining-gg/proyecto/tree/main/sql). Hay un solo punto de
+entrada:
+
+```bash
+cd pipeline
+python run_pipeline.py --backend bigquery   # o --backend local (DuckDB, sin credenciales)
+```
+
+```{mermaid}
+%%{init: {"theme": "neutral"}}%%
+flowchart LR
+    S[("fraude_staging<br/>datos crudos")] --> I[1 ingesta]
+    I --> E[2 eda]
+    I --> C[3 calidad]
+    C --> L[4 limpieza]
+    L --> R[5 reduccion]
+    R --> M[6 muestreo]
+    M --> V[7 verificacion]
+    V --> K[8 carga]
+    K --> DW[("fraude_dw<br/>estrella poblada")]
+    DW --> MT[("fraude_mart<br/>vistas P1-P4")]
+```
+
+| Paso | Entrada | Salida | Qué decide |
+|---|---|---|---|
+| `ingesta` | 4 tablas de staging | dataset analítico al grano de E1 | Nada: solo tipos, tiempo relativo y llaves. Si el sandbox borró una tabla de staging, la recarga sin cambiar valores |
+| `eda` | dataset sin limpiar | tablas y Fig. 1 a 12 | — |
+| `calidad` | dataset sin limpiar | diagnóstico (Tabla 13) | — |
+| `limpieza` | dataset sin limpiar | dataset limpio + registro de limpieza | Tratamientos de la [Tabla 14](preparacion.qmd#registro-de-limpieza) |
+| `reduccion` | dataset limpio | tabla de decisión por variable + dataset reducido | Chi-cuadrada, Spearman y PCA |
+| `muestreo` | dataset limpio + población (si está) | verificación de representatividad | No se vuelve a muestrear |
+| `verificacion` | antes y después | Tabla 21, Fig. 17 | — |
+| `carga` | dataset limpio y reducido | DW poblado, validaciones y resultados del mart | — |
+
+Requisitos de la consigna y dónde se cumplen:
+
+| Requisito | Cómo |
+|---|---|
+| Un solo punto de entrada | `run_pipeline.py`; `--pasos` permite correr solo algunos |
+| Sin pasos manuales | Nada se edita a mano. Lo único externo es descargar los CSV de Kaggle, que piden aceptar sus condiciones |
+| Idempotente | Las tablas del DW se crean con `CREATE OR REPLACE` y después se cargan; staging no se toca. Lo corrimos dos veces seguidas y las validaciones dieron lo mismo |
+| Semilla, versiones y configuración | `config.yaml` (semilla 2027, umbrales, datasets, rutas relativas) y `requirements.txt` con versiones fijas |
+| Registro por paso | `registro_pasos` (abajo) y el registro de limpieza, que escribe el propio pipeline |
+| Validaciones automáticas | `sql/validaciones.sql` + `assert` en el código. Si una falla, el pipeline se detiene |
+| Credenciales | Credenciales de aplicación por defecto (`gcloud auth application-default login`); el `.gitignore` excluye llaves, datos crudos y salidas |
+| Datos grandes | El repo solo tiene una muestra chica en `pipeline/data/sample/` (~8 MB comprimidos) |
+
+Las instrucciones de instalación, autenticación y ejecución, y el tiempo que tarda, están en el
+[README del pipeline](https://github.com/Data-mining-gg/proyecto/blob/main/pipeline/README.md).
+
+### Dos backends con el mismo SQL
+
+El SQL se escribe una sola vez, en dialecto BigQuery. Con `--backend bigquery` se ejecuta tal cual;
+con `--backend local` se traduce a DuckDB con `sqlglot` y el DW queda en un archivo local. Lo
+hicimos así por dos razones: la ayudantía puede correr el pipeline completo sin acceso a nuestro
+proyecto de GCP, y las tablas del sandbox caducan a los 60 días. Las cifras que se muestran en este
+sitio son las de la corrida completa (`--perfil completo`), que usa exactamente las mismas filas
+que hay en `fraude_staging`: lo comprobamos con los conteos de E1 (635,146 y 70,537 filas).
+
+### Registro por paso
+
+{{< include resultados/registro_pasos.md >}}
+
+: Tabla 22. Filas de entrada y salida y tiempo de cada paso (corrida completa) {.striped}
+
+## 2. Ajustes al DW de E1
+
+Para poblar la estrella tuvimos que corregir dos cosas del SQL de E1 y precisar otras. Está todo en
+[Ajustes a E1](ajustes.qmd); el SQL nuevo está en `sql/` y el de E1 se dejó sin tocar.
+
+## 3. DW poblado
+
+| Tabla | Cómo se llena |
+|---|---|
+| `dim_fuente` | Desde `config.yaml` (3 fuentes + el miembro 0 para la cuenta desconocida) |
+| `dim_fecha` | Todas las combinaciones de día (1 a 182) y hora: 4,368 filas |
+| `dim_tipo_transaccion` | Desde el mapeo de `config.yaml`: 5 tipos de PaySim, 5 productos de IEEE-CIS y TARJETA de ULB |
+| `dim_cuenta` | SCD2: una versión por cuenta y semana con actividad. El perfil (`perfil_*`) es el de las transacciones **anteriores** a esa semana, así cada transacción se compara con lo que se sabía de la cuenta en ese momento |
+| `hechos_transaccion` | Una fila por transacción limpia, con la versión de cuenta vigente en su semana |
+| `caracteristicas_paysim`, `_ieee`, `_ulb` | Las variables propias de cada fuente que pasaron la reducción (y las 49 componentes de IEEE-CIS), 1 a 1 con los hechos |
+
+### Evidencia de consistencia
+
+{{< include resultados/carga_validaciones.md >}}
+
+: Tabla 23. Validaciones del DW: conteos, llaves, grano y rangos {.striped}
+
+- **Conteo de filas:** 989,409 hechos = 635,146 de PaySim + 70,537 de IEEE-CIS + 283,726 de ULB
+  (284,807 menos los 1,081 duplicados).
+- **Sin huérfanas:** las cinco llaves foráneas del hecho encuentran su dimensión.
+- **Grano único:** filas menos combinaciones distintas de (fuente, transacción) = 0.
+- **SCD2:** cada hecho apunta a una versión de cuenta vigente ese día y ninguna cuenta tiene dos
+  versiones actuales.
+
+Además hicimos un control cruzado: la vista de P1 calcula el historial con funciones de ventana en
+SQL, y la limpieza lo calcula en pandas. Si los dos dan lo mismo, ninguno de los dos tiene un error
+de orden o de partición:
+
+{{< include resultados/carga_control_p1.md >}}
+
+: Tabla 24. Historial de P1: SQL contra pandas {.striped}
+
+## 4. Resultados del DataMart
+
+Las cuatro vistas de E1 (versión 2) se crean al final de la carga. Para no traer cientos de miles
+de filas, `sql/resultados_mart.sql` las resume.
+
+### P1 · Desviación contra el historial (ventanas)
+
+{{< include resultados/mart_p1_historial.md >}}
+
+: Tabla 25. Transacciones por historial previo de la cuenta {.striped}
+
+{{< include resultados/mart_p1_desviacion.md >}}
+
+: Tabla 26. Tasa de fraude cuando el monto se aleja más de 3 desviaciones del historial (cuentas con al menos 2 previas) {.striped}
+
+**Lectura.** En PaySim, cuando el monto de una transacción está a más de 3 desviaciones del
+promedio de su cuenta, la tasa de fraude es 0.37 % contra 0.05 %: siete veces más. Es la señal que
+P1 buscaba. En IEEE-CIS no hay diferencia (3.21 % contra 3.26 %), que es el resultado negativo H6.
+También se ve el arranque en frío de H1: en PaySim, 271,571 transacciones (43 %) llegan a una cuenta
+sin historial; ahí están 540 de los 835 fraudes.
+
+### P2 · Fraude por fuente y categoría (`GROUPING SETS`)
+
+{{< include resultados/mart_p2.md >}}
+
+: Tabla 27. Tasa de fraude y montos en tres niveles (sintético/real, fuente, categoría) {.striped}
+
+**Lectura.** Las filas con `agrupa_fuente = 1` son el total sintético y el total real; ahí el monto
+medio sale vacío a propósito, porque mezclaría dólares y euros (fue un error de la vista de E1, ver
+[ajustes](ajustes.qmd)). Lo real tiene una tasa de fraude mucho mayor (0.77 % contra 0.13 %), y casi
+todo viene de IEEE-CIS. En PaySim el fraude solo existe en RETIRO y TRANSFERENCIA.
+
+### P3 · Costo de la regla fija por decil de monto (`NTILE` + `ROLLUP`)
+
+{{< include resultados/mart_p3_totales.md >}}
+
+: Tabla 28. Totales por fuente y categoría {.striped}
+
+{{< include resultados/mart_p3_deciles_paysim.md >}}
+
+: Tabla 29. PaySim, transferencias, por decil de monto {.striped}
+
+**Lectura.** La regla fija de PaySim solo atrapa 536,624 de los 1,176 millones defraudados (0.05 %),
+y no tiene falsos positivos porque casi no marca nada. El 10 % de montos más altos concentra el
+95 % del dinero defraudado en transferencias (575 de 603 millones): es lo que vimos con el Gini, y
+quiere decir que en P3 los umbrales deben fijarse pensando en esos montos. IEEE-CIS y ULB no tienen
+regla, así que su costo es el de no detectar nada: es la línea base.
+
+### P4 · Estabilidad semanal (media móvil y `LAG`)
+
+{{< include resultados/mart_p4.md >}}
+
+: Tabla 30. Indicadores semanales por fuente {.striped}
+
+**Lectura.** En IEEE-CIS la tasa de fraude se mueve entre 1.8 % y 5.0 % sin una tendencia clara, y
+la proporción de cuentas nuevas cae de 42 % en la primera semana a cerca de 3 %: al principio todas
+las tarjetas son "nuevas" porque no vemos antes del inicio del periodo. Esto hay que tenerlo en
+cuenta en el modelado: las primeras semanas no son comparables con el resto. En PaySim la tasa sube
+de 0.07 % a 1.2 % por la caída del volumen legítimo (H3).
+
+## 5. Prueba externa
+
+La consigna pide que un integrante que no escribió el pipeline lo corra desde un clon limpio. Antes
+de entregar hicimos la prueba con la muestra del repo, en un clon nuevo:
+
+```bash
+git clone https://github.com/Data-mining-gg/proyecto.git && cd proyecto/pipeline
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python run_pipeline.py --perfil muestra --backend local
+```
+
+| Fecha | Quién | Sistema | Resultado | Tiempo |
+|---|---|---|---|---|
+| 8 de diciembre de 2026 | Benítez Pérez Kristian Leonel (autor) | Arch Linux, Python 3.13 | Corre los 8 pasos; 20 de 20 validaciones cumplen | 18 s |

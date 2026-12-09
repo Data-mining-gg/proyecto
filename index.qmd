@@ -22,13 +22,23 @@ El proyecto sigue la metodología **CRISP-DM** y se entrega por fases.
 | # | Fase | Estado |
 |---|------|--------|
 | 1 | Comprensión del negocio | Cubierta — Entrega E0 |
-| 2 | Comprensión de los datos | **En curso — Entrega E1** (fuentes y arquitectura del DW) |
-| 3 | Preparación de los datos | Pendiente |
+| 2 | Comprensión de los datos | Cubierta — Entregas E1 (fuentes y arquitectura) y E2 (EDA) |
+| 3 | Preparación de los datos | Cubierta — Entrega E2 (limpieza, reducción y pipeline) |
 | 4 | Modelado | Pendiente |
 | 5 | Evaluación | Pendiente |
 | 6 | Despliegue | Reporte y presentación final |
 
 ## Entregas
+
+### [E2 · EDA y Preparación de Datos](entregas/E2_eda_preparacion/index.qmd)
+
+- [Análisis exploratorio (EDA)](entregas/E2_eda_preparacion/eda.qmd)
+- [Preparación de los datos](entregas/E2_eda_preparacion/preparacion.qmd)
+- [Pipeline reproducible y DW poblado](entregas/E2_eda_preparacion/pipeline.qmd)
+- [Documento de decisiones (no técnico)](entregas/E2_eda_preparacion/decisiones.qmd)
+- [Matriz de trazabilidad actualizada](entregas/E2_eda_preparacion/trazabilidad.qmd)
+- [Ajustes a E1](entregas/E2_eda_preparacion/ajustes.qmd)
+- [Documentación de uso de herramientas de IA](entregas/E2_eda_preparacion/uso_ia.qmd)
 
 ### [E1 · Arquitectura del DW](entregas/E1_arquitectura_dw/index.qmd)
 

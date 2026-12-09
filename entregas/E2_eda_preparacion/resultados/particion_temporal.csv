@@ -1,0 +1,7 @@
+fuente,particion,filas,fraudes,desde_dia,hasta_dia
+IEEE-CIS,entrenamiento,56432,1773,1,140
+IEEE-CIS,prueba,14105,477,140,182
+PaySim,entrenamiento,510196,403,1,15
+PaySim,prueba,124950,432,15,31
+ULB,entrenamiento,232662,405,1,2
+ULB,prueba,51064,68,2,2

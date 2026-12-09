@@ -1,0 +1,241 @@
+---
+title: "Preparación de los datos"
+subtitle: "E2 · Parte B"
+---
+
+Primero diagnosticamos y después decidimos. Todo lo de esta página lo producen los pasos
+`calidad`, `limpieza`, `reduccion`, `muestreo` y `verificacion` del [pipeline](pipeline.qmd); el
+registro de limpieza no se escribe a mano.
+
+## 1. Diagnóstico de calidad
+
+{{< include resultados/calidad_diagnostico.md >}}
+
+: Tabla 13. Diagnóstico: cuántas filas, celdas o variables tienen cada problema {.striped}
+
+Resumen de lo que encontramos:
+
+- **Faltantes.** PaySim y ULB no tienen ninguno. IEEE-CIS tiene 46 % de celdas vacías, pero hay que
+  separar dos casos: (a) faltantes **estructurales**, porque el 80 % de las transacciones no tiene
+  registro de identity y por eso no tiene `id_*` ni `Device*`; y (b) faltantes que sí son ausencia
+  de dato, como `addr1` (7.6 %) o `P_emaildomain` (15.8 %). 18 variables tienen más de 90 % de
+  faltantes.
+- **Ceros estructurales.** En PaySim los comercios (`M...`) tienen saldo 0 antes y después: es el
+  diseño del simulador, no un dato perdido. En ULB hay 1,825 cargos de 0 (27 fraudes).
+- **Duplicados.** Solo en ULB: 1,081 filas idénticas en las 31 columnas (19 de ellas fraude). En
+  PaySim no hay duplicados ni de fila ni de llave (`step + nameOrig + nameDest`), y en IEEE-CIS
+  tampoco (`TransactionID`).
+- **Atípicos.** Con la regla de 1.5 IQR, 5.4 % del monto en PaySim, 10.3 % en IEEE-CIS y 11.2 % en
+  ULB. La tasa de fraude entre los atípicos de PaySim es 1.16 %, nueve veces la general: los
+  atípicos son en buena parte el fenómeno que buscamos.
+- **Inconsistencias.** El 79.8 % de las filas de PaySim no cuadra `saldo antes - monto = saldo
+  después` (problema conocido del dataset). En IEEE-CIS los dominios de correo vienen escritos de
+  varias formas (`gmail` y `gmail.com`; `hotmail.com`, `hotmail.es`, `live.com.mx`...).
+- **Rangos y tipos.** Nada fuera de rango salvo 3 filas de IEEE-CIS con `D4`, `D11` o `D15`
+  negativos; Vesta no documenta el rango de esas variables.
+- **Llaves.** Todas las filas de identity tienen su transacción. La llave de cuenta de IEEE-CIS
+  queda incompleta en 5,336 filas sin `addr1`.
+
+## 2. Registro de limpieza
+
+{{< include resultados/registro_limpieza.md >}}
+
+: Tabla 14. Registro de limpieza, generado por el pipeline {.striped}
+
+Las decisiones que más pesan:
+
+1. **No quitamos atípicos.** El objetivo de E0 es justo encontrar transacciones raras; si los
+   recortamos (*winsorizing*) o los borramos, borramos el fenómeno. Para el análisis usamos
+   `log(1 + monto)`, que reduce el efecto de la cola sin perder ninguna fila.
+2. **Los faltantes informativos se quedan como información.** `addr1` faltante multiplica la tasa
+   de fraude por 4 (H4); imputar la dirección más común lo escondería. Agregamos indicadores
+   (`addr1_faltante`, `tiene_identity`) y en categóricas usamos la categoría `FALTANTE`.
+3. **No imputamos numéricas en el dataset limpio.** Imputar con la mediana de todo el dataset sería
+   usar información del periodo de prueba (fuga). La imputación solo se hace dentro del PCA, con la
+   mediana de entrenamiento.
+4. **Duplicados de ULB fuera.** Si dos filas coinciden en el segundo, el monto y las 28 componentes,
+   son la misma transacción repetida. Dejarlas rompía la unicidad del grano en el DW.
+5. **Saldos de PaySim sin corregir.** No hay forma de saber cuál de los tres valores está mal y,
+   además, no van a entrar al modelo por la fuga (H2).
+
+### Partición temporal para evitar fuga
+
+Aunque la partición definitiva se hace en el modelado, desde ahora ordenamos las transacciones de
+cada fuente por tiempo y tomamos **el 80 % más antiguo** como entrenamiento y el 20 % más reciente
+como prueba. Todo lo que aprende de los datos (qué categorías son raras, los cortes de cuantiles
+para chi-cuadrada, la mediana para imputar, la estandarización y el PCA) se calcula solo con
+entrenamiento y después se aplica igual a prueba. Usamos el tiempo y no un corte al azar porque el
+criterio de éxito de E0 pide probar en un periodo posterior y P4 pregunta justamente cómo se
+comporta el modelo hacia adelante.
+
+{{< include resultados/particion_temporal.md >}}
+
+: Tabla 15. Partición temporal por fuente {.striped}
+
+Ojo: el corte es por **número de transacciones**, no por días. Como el volumen de PaySim se desploma
+después del día 18 (H3), su 80 % de transacciones se junta en los días 1 a 15 y la prueba cubre los
+días 15 a 31. En IEEE-CIS el corte cae en el día 140 de 182. En PaySim la tasa de fraude de prueba
+(0.35 %) es más del triple que la de entrenamiento (0.08 %), también por H3.
+
+**Por qué 80/20.** Es una proporción convencional; no la sacamos de un análisis de los datos. Lo
+que sí hicimos fue revisar qué pasaría con otras proporciones:
+
+| Proporción | IEEE-CIS: entrena hasta el día | IEEE-CIS: fraudes en prueba | PaySim: entrena hasta el día | PaySim: fraudes en prueba |
+|---|---|---|---|---|
+| 70/30 | 120 | 695 | 14 | 467 |
+| **80/20** | **140** | **477** | **15** | **432** |
+| 90/10 | 161 | 284 | 17 | 383 |
+
+: Tabla 15b. Efecto de la proporción en el periodo de entrenamiento y en los fraudes de prueba {.striped}
+
+Ninguna opción es claramente mejor: más prueba da más fraudes para medir el criterio de éxito, pero
+deja menos historia para entrenar y para armar el perfil de cada cuenta (P1). 80/20 queda en medio:
+deja cientos de fraudes de prueba en las dos fuentes principales y la mayor parte del periodo para
+entrenar. ULB es la excepción: solo tiene 2 días, así que su "prueba" es la segunda mitad del día 2
+(68 fraudes); sirve para P2, pero no dice nada de estabilidad en el tiempo.
+
+La proporción está en `config.yaml` (`particion.fraccion_entrenamiento`), así que en el modelado se
+puede probar otra (o validar con varias ventanas de tiempo seguidas) sin tocar el código.
+
+## 3. Reducción de dimensionalidad
+
+### Criterios
+
+Aplicamos las tres técnicas a cada fuente por separado (las variables propias de cada fuente no
+existen en las otras), siempre con la partición de entrenamiento y contra `es_fraude`:
+
+| Técnica | A qué variables | Criterio |
+|---|---|---|
+| Chi-cuadrada + V de Cramér | Todas. Las numéricas se discretizan en 5 cuantiles de entrenamiento, con los faltantes en su propia categoría | p ajustada por Holm < 0.01 **y** V ≥ 0.01 |
+| Correlación de Spearman | Numéricas que pasaron chi-cuadrada | Si \|ρ\| ≥ 0.95, son redundantes; se conserva la de mayor V de Cramér |
+| PCA | IEEE-CIS: las variables V (anónimas) que pasaron los dos filtros. PaySim y ULB: sus numéricas, para ver si conviene reducir | Estandarizar, imputar con la mediana de entrenamiento, conservar las componentes que lleguen a 90 % de varianza |
+
+Por qué estos umbrales:
+
+- **Holm** porque probamos cientos de variables a la vez; sin ajustar, por puro azar saldrían
+  decenas "significativas".
+- **V ≥ 0.01** parece muy bajo, pero con 0.1 % de fraude la V de Cramér se comprime: el tipo de
+  transacción en PaySim, que concentra todo el fraude en 2 de 5 categorías, da V = 0.048. Con el
+  umbral típico de 0.05 hasta esa variable saldría. Con n de cientos de miles, el p-value solo no
+  sirve (todo es significativo), por eso pedimos además el tamaño del efecto.
+- **Spearman** y no Pearson porque los montos y contadores son muy sesgados; nos interesa que dos
+  variables suban juntas, no que sea en línea recta.
+- **No usamos PCA en binarias ni en categóricas**, como pide la consigna.
+- **Categóricas entre sí.** No descartamos categóricas por redundancia entre ellas: las `id_*`
+  tienen V = 1 con `tiene_identity` por construcción (comparten la categoría `SIN_IDENTITY`), pero
+  dentro de las transacciones con identity cada una trae información distinta.
+
+### Resultado
+
+{{< include resultados/reduccion_resumen.md >}}
+
+: Tabla 16. Cuántas variables quedan en cada decisión {.striped}
+
+{{< include resultados/verificacion_variables.md >}}
+
+: Tabla 17. Variables antes y después de la reducción {.striped}
+
+![](img/fig14_cramer_v.png)
+
+**Fig. 14.** Las 15 variables con mayor V de Cramér por fuente. En IEEE-CIS las más asociadas son
+variables V anónimas (`V317` con V = 0.41), que por eso entran al PCA en vez de descartarse; entre
+las que sí se pueden interpretar, las más fuertes son los contadores `C4`, `C12` y `C7` (V de 0.27 a
+0.29). En ULB, las componentes `V14`, `V4`, `V12`
+y `V10`; en PaySim todas tienen V bajas (por la tasa de fraude tan baja), y las más altas son los
+saldos, que descartamos por fuga.
+
+![](img/fig15_correlacion_c_ieee.png)
+
+**Fig. 15.** Los contadores C de IEEE-CIS están muy correlacionados entre sí; por ejemplo, `C10`
+sale por redundante con `C8` (ρ = 0.98) y `D1` con `D2`. En total salen 145 variables de IEEE-CIS
+por redundancia, la mayoría de la familia V.
+
+![](img/fig13_pca_scree.png)
+
+**Fig. 13.** Varianza acumulada del PCA.
+
+- **IEEE-CIS:** las 180 variables V que pasaron los filtros se resumen en **49 componentes** con 90 %
+  de la varianza. Como las V ya son anónimas (Vesta no dice qué significan), perder la
+  interpretación no cuesta nada, y bajamos de 180 columnas a 49. Decisión: **combinar**.
+- **PaySim:** con 5 numéricas se necesitan las 5 componentes para llegar a 90 % (la primera explica
+  24 %). No reduce nada y pierde interpretación. Decisión: **conservar las originales**.
+- **ULB:** sus `V1`-`V28` ya son componentes de un PCA que hizo el banco, así que no están
+  correlacionadas; con el monto se necesitan 25 de 29 componentes. Decisión: **conservar las
+  originales**. Esto muestra con evidencia por qué el PCA no aplica aquí.
+
+Las cargas de las primeras componentes están en `resultados/pca_cargas_*.md`.
+
+### Tabla de decisión por variable
+
+Cada variable del dataset analítico aparece con su decisión. Las que tienen un rol fijo (llaves,
+tiempo, tipo y etiqueta) van directo a las dimensiones o al hecho del DW.
+
+::: {.callout-note collapse="true"}
+## Tabla 18. Decisión por variable (las 494 variables de las tres fuentes)
+{{< include resultados/reduccion_decision_variables.md >}}
+:::
+
+## 4. Muestreo {#muestreo}
+
+{{< include resultados/muestreo_decision.md >}}
+
+: Tabla 19. Decisión de muestreo {.striped}
+
+**Por qué se muestreó.** La consola de BigQuery solo acepta archivos de unos 100 MB y PaySim (494
+MB) e IEEE-CIS (683 MB) no caben; además el sandbox tiene límite de almacenamiento. Eso es una
+razón de volumen, que es una de las que acepta la consigna.
+
+**Por qué por conglomerados y no aleatorio simple.** Con muestreo aleatorio de filas, una cuenta con
+10 transacciones quedaría con 1, y P1 necesita el historial completo de cada cuenta. Al elegir
+cuentas y quedarnos con todas sus transacciones, el historial queda entero. El tamaño (1 de cada 10)
+es el más grande que cabía en el límite de carga.
+
+**Por qué no volvimos a muestrear ni a sobremuestrear el fraude.** El desbalance (0.13 % en PaySim)
+es real y es lo que hay que estimar en P3. Si se sobremuestrea aquí, antes de separar entrenamiento
+y prueba, copias del mismo fraude terminarían en las dos partes (fuga). Si hace falta balancear, se
+hará en el modelado y solo dentro de entrenamiento. El tiempo tampoco se mezcla: no muestreamos
+filas sueltas a lo largo del tiempo.
+
+### Representatividad
+
+Comparamos la muestra de staging contra la población completa de Kaggle en 4 variables:
+
+{{< include resultados/muestreo_representatividad.md >}}
+
+: Tabla 20. Población contra muestra {.striped}
+
+![](img/fig16_representatividad.png)
+
+**Fig. 16.** Distribución acumulada del monto en la población y la muestra.
+
+- **PaySim:** las cuatro diferencias son despreciables (estadístico menor a 0.002) y ni siquiera son
+  significativas con 635 mil filas. La muestra representa bien a la población.
+- **IEEE-CIS:** las diferencias son chicas (KS = 0.016, V de 0.005 a 0.04) pero significativas, y la
+  más grande es la mezcla de productos: W pasa de 74.5 % a 79.3 %. Es un efecto del muestreo por
+  conglomerados: solo hay 1,367 tarjetas `card1` en la muestra y algunas tienen miles de
+  transacciones, así que unas pocas tarjetas mueven la mezcla. La tasa de fraude baja de 3.50 % a
+  3.19 %. Lo dejamos documentado como limitación; para el modelado de P2 en IEEE-CIS conviene usar
+  más tarjetas (por ejemplo 1 de cada 5) si el sandbox lo permite.
+
+## 5. Verificación: antes contra después
+
+{{< include resultados/verificacion_antes_despues.md >}}
+
+: Tabla 21. Medidas clave antes y después de la preparación {.striped}
+
+![](img/fig17_antes_despues.png)
+
+**Fig. 17.** Distribución acumulada del monto por clase antes (línea continua) y después
+(discontinua); se enciman.
+
+La preparación **conservó el fenómeno**:
+
+- En PaySim e IEEE-CIS no se quitó ni una fila: todas las medidas quedan iguales, incluido el
+  hallazgo principal (el 64.7 % de los fraudes de PaySim va a cuentas sin historial).
+- En ULB solo cambian los 1,081 duplicados: la tasa de fraude pasa de 0.173 % a 0.167 % (−3.5 %
+  relativo) y el Gini del monto queda en 0.754. Los 19 fraudes que se quitaron eran copias exactas
+  de otros que se quedaron.
+- La reducción sí cambia mucho el número de variables (IEEE-CIS de 442 a 265), pero ninguna de las
+  variables de los hallazgos salió: `sin_historial`, `n_previas`, `z_monto`, `addr1_faltante` y
+  `tiene_identity` se conservan (en IEEE-CIS `sin_historial` sale por no tener asociación, lo cual
+  es consistente con H6).

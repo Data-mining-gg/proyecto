@@ -1,0 +1,21 @@
+validacion,valor,esperado,cumple
+filas en hechos_transaccion,989409.0,informativo,True
+filas en dim_fecha,4368.0,informativo,True
+filas en dim_tipo_transaccion,11.0,informativo,True
+filas en dim_cuenta,988781.0,informativo,True
+filas en dim_fuente,4.0,informativo,True
+grano: filas - combinaciones distintas de llave,0.0,0,True
+llaves nulas en hechos,0.0,0,True
+huérfanas: fecha_key,0.0,0,True
+huérfanas: tipo_key,0.0,0,True
+huérfanas: fuente_key,0.0,0,True
+huérfanas: cuenta_origen_key,0.0,0,True
+huérfanas: cuenta_destino_key,0.0,0,True
+SCD2: versión de cuenta origen fuera de vigencia,0.0,0,True
+SCD2: versión de cuenta destino fuera de vigencia,0.0,0,True
+SCD2: cuentas con más de una versión actual,0.0,0,True
+llaves sustitutas repetidas en dim_cuenta,0.0,0,True
+rango: monto negativo,0.0,0,True
+"rango: es_fraude fuera de {0,1}",0.0,0,True
+rango: hora fuera de 0-23,0.0,0,True
+rango: num_transacciones distinto de 1,0.0,0,True

@@ -1,0 +1,19 @@
+fuente,subpoblacion,clase,historial,n,proporcion
+IEEE-CIS,tarjeta,Legítima,0 previas,3890,0.05696545462533132
+IEEE-CIS,tarjeta,Legítima,1,2413,0.03533615475859241
+IEEE-CIS,tarjeta,Legítima,2 a 4,4768,0.06982295312431355
+IEEE-CIS,tarjeta,Legítima,5 o más,57216,0.8378754374917627
+IEEE-CIS,tarjeta,Fraude,0 previas,95,0.042222222222222223
+IEEE-CIS,tarjeta,Fraude,1,62,0.027555555555555555
+IEEE-CIS,tarjeta,Fraude,2 a 4,126,0.056
+IEEE-CIS,tarjeta,Fraude,5 o más,1967,0.8742222222222222
+PaySim,destino cliente (C),Legítima,0 previas,56569,0.13477248848683818
+PaySim,destino cliente (C),Legítima,1,45692,0.1088586424356204
+PaySim,destino cliente (C),Legítima,2 a 4,98347,0.23430624414812132
+PaySim,destino cliente (C),Legítima,5 o más,219129,0.5220626249294201
+PaySim,destino cliente (C),Fraude,0 previas,540,0.6467065868263473
+PaySim,destino cliente (C),Fraude,1,55,0.0658682634730539
+PaySim,destino cliente (C),Fraude,2 a 4,92,0.11017964071856287
+PaySim,destino cliente (C),Fraude,5 o más,148,0.17724550898203592
+PaySim,destino comercio (M),Legítima,0 previas,214462,0.9994780355495074
+PaySim,destino comercio (M),Legítima,1,112,0.0005219644504926039

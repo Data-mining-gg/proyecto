@@ -1,0 +1,89 @@
+---
+title: "Documentación de uso de herramientas de IA"
+subtitle: "E2 · EDA y preparación de datos"
+---
+
+En esta entrega usamos **Claude** (modelo Claude Opus 5.5, en Claude Code, con acceso al
+repositorio y a la terminal). La herramienta escribió y ejecutó código en nuestra computadora; no
+tiene acceso a nuestro proyecto de BigQuery. Como en E1, los prompts de abajo son
+**reconstrucciones** de lo que pedimos, no copia literal.
+
+Lo más importante de esta página: **toda cifra que aparece en el sitio sale de una tabla que genera
+el pipeline al ejecutarse**, y ninguna interpretación aparece sin la tabla o figura que la
+respalda. Abajo está cómo lo verificamos.
+
+## Uso 1. Código del pipeline (estadística, gráficas, limpieza, reducción y carga)
+
+| Campo | Detalle |
+|---|---|
+| Herramienta | Claude Opus 5.5 (Claude Code) |
+| Fecha | 8 de diciembre de 2026 |
+| Tarea | Escribir el pipeline completo (`pipeline/`), el SQL v2 (`sql/`), las validaciones y las figuras |
+| Rol de la IA | Proponer la estructura del pipeline y los criterios (umbrales de chi-cuadrada, V de Cramér, redundancia, PCA, partición temporal), escribir el código y correrlo |
+| Rol del equipo | Pedir la entrega y sus requisitos (consigna de E2), revisar los resultados y aprobar cada corrida |
+
+**Prompt (reconstruido)**
+
+> Haz la E2 siguiendo la consigna: EDA con Gini y entropía, limpieza con registro, reducción con
+> chi-cuadrada, correlación y PCA, muestreo, antes contra después, y un pipeline reproducible que
+> pueble el DW de E1 y corra las consultas del mart. Usa las mismas muestras de staging que subimos
+> en E1.
+
+**Cómo se verificó el código**
+
+| Qué | Cómo | Resultado |
+|---|---|---|
+| Que los datos sean los mismos de staging | Se regeneraron las muestras con el script de E1 a partir de los CSV originales y se compararon los conteos con las capturas de BigQuery de E1 | Iguales: 635,146 filas de PaySim y 70,537 de IEEE-CIS. El archivo de PaySim tiene el mismo tamaño en bytes que reporta Kaggle (493,534,783) |
+| Que el pipeline corra de principio a fin | Se ejecutó completo varias veces (perfil completo y perfil muestra) | Corre los 8 pasos; la corrida completa tarda unos 3 minutos |
+| Que el DW sea consistente | 20 validaciones automáticas en SQL (grano, llaves nulas, huérfanas, SCD2, rangos) | Las 20 cumplen (Tabla 23) |
+| Que el historial de P1 esté bien calculado | Se calcula de dos formas independientes: funciones de ventana en SQL y sumas acumuladas en pandas | Coinciden exactamente en PaySim e IEEE-CIS (Tabla 24) |
+| Que la muestra represente a la población | Kolmogorov-Smirnov y chi-cuadrada contra los CSV completos | Ver Tabla 20 |
+| Que el Gini esté bien | La fórmula ordenada del código es algebraicamente igual a la de la consigna (doble suma de diferencias); se probó con vectores chicos | Igual |
+
+**Errores que encontramos al revisar la salida y se corrigieron**
+
+- La primera versión del texto decía que las variables más asociadas al fraude en IEEE-CIS eran los
+  contadores C. Al revisar la Fig. 14, las más asociadas eran variables V anónimas (V317, V = 0.41).
+  Se corrigió el texto.
+- Las correlaciones citadas para la Fig. 11 no coincidían con la tabla (se había escrito 0.85 y 0.98;
+  la tabla dice 0.80 y 0.94). Se corrigieron.
+- Una nota decía que el simulador "parte las transferencias grandes en bloques de 10 M", sin
+  evidencia. Se cambió por lo que sí muestran los datos: ningún fraude pasa de 10 M.
+- Con el umbral típico de V de Cramér (0.05) se descartaban casi todas las variables de PaySim,
+  incluso el tipo de transacción, que por diseño concentra todo el fraude (V = 0.048). Revisamos por
+  qué (la V se comprime cuando el fraude es 0.1 %) y bajamos el umbral a 0.01, con la justificación
+  en [preparación](preparacion.qmd).
+- La muestra chica del repo salió del 50 % en vez del 5 %: se elegía con el mismo hash que la
+  muestra de staging. Se corrigió usando un hash distinto.
+- Al poblar el DW aparecieron dos errores del SQL de E1 (la ventana de P1 por versión de cuenta y el
+  promedio de montos de monedas distintas en P2). Están en [ajustes](ajustes.qmd).
+
+## Uso 2. Redacción de las páginas
+
+| Campo | Detalle |
+|---|---|
+| Herramienta | Claude Opus 5.5 (Claude Code) |
+| Fecha | 8 de diciembre de 2026 |
+| Tarea | Redactar las páginas `eda`, `preparacion`, `pipeline`, `decisiones`, `trazabilidad` y `ajustes` a partir de las tablas que genera el pipeline |
+| Rol de la IA | Proponer la interpretación de cada medida y cada hallazgo, y redactar |
+| Rol del equipo | Revisar que cada afirmación tenga su cifra y entender cada decisión para la verificación oral |
+
+**Prompt (reconstruido)**
+
+> Escribe las páginas de E2 en primera persona del plural y con tono natural. Cada cifra tiene que
+> salir de las tablas del pipeline y cada hallazgo debe llevar evidencia, tipo, pregunta de E0 y
+> consecuencia. El documento de decisiones es para alguien sin formación técnica.
+
+**Cómo se verificó.** Las tablas se insertan en las páginas directamente desde los archivos que
+genera el pipeline (`{{{< include >}}}`), así que no se copian a mano. Las cifras que aparecen dentro
+del texto se revisaron contra esas tablas; los errores de la lista anterior salieron de esa revisión.
+Las interpretaciones que la IA propuso y que no se podían respaldar con una cifra del dataset no se
+incluyeron (por ejemplo, atribuir el cambio en la mezcla de productos de IEEE-CIS a una temporada
+del año: no hay fechas reales para afirmarlo).
+
+## Registro de revisión del equipo
+
+| Interacción | Quién validó / decidió | Cambios respecto a la salida de la IA | Fecha |
+|---|---|---|---|
+| Uso 1. Pipeline | Benítez Pérez Kristian Leonel | Se aprobó cada corrida; se limitó el pipeline a 4 hilos de CPU porque la computadora se apagaba con todos los núcleos al 100 % | 8 de diciembre de 2026 |
+| Uso 2. Páginas | Benítez Pérez Kristian Leonel | Revisión de las páginas antes de publicarlas | 8 de diciembre de 2026 |

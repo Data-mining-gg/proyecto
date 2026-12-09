@@ -1,0 +1,38 @@
+{
+  "PaySim": {
+    "variables": 5,
+    "componentes_90": 5,
+    "varianza_primera": 0.24094299622053378,
+    "cargas_principales_PC1": {
+      "n_previas": 0.616,
+      "amount": 0.577,
+      "horas_desde_previa": 0.452,
+      "hora_del_dia": 0.287,
+      "z_monto": 0.026
+    }
+  },
+  "IEEE-CIS": {
+    "variables": 180,
+    "componentes_90": 49,
+    "varianza_primera": 0.11525046993096728,
+    "cargas_principales_PC1": {
+      "V268": 0.192,
+      "V263": 0.187,
+      "V267": 0.18,
+      "V266": 0.171,
+      "V269": 0.171
+    }
+  },
+  "ULB": {
+    "variables": 29,
+    "componentes_90": 25,
+    "varianza_primera": 0.06866057624803781,
+    "cargas_principales_PC1": {
+      "Amount": 0.7,
+      "V2": 0.391,
+      "V20": 0.291,
+      "V7": 0.272,
+      "V5": 0.27
+    }
+  }
+}

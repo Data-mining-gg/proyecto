@@ -1,0 +1,9 @@
+paso,filas_entrada,filas_salida,detalle,segundos
+ingesta,990490,990490,"{'staging': {'paysim_muestra': 'archivo local', 'ieee_transaction_muestra': 'archivo local', 'ieee_identity_muestra': 'archivo local', 'ulb_creditcard': 'archivo local'}, 'paysim': 635146, 'ieee': 70537, 'ulb': 284807}",8.0
+eda,990490,990490,,12.3
+calidad,990490,990490,,2.5
+limpieza,990490,989409,,5.9
+reduccion,989409,989409,"{'PaySim': 9, 'IEEE-CIS': 260, 'ULB': 28}",141.1
+muestreo,989409,989409,,24.5
+verificacion,990490,989409,,3.6
+carga,989409,989409,"{'dim_fuente': 4, 'dim_fecha': 4368, 'dim_tipo_transaccion': 11, 'dim_cuenta': 988781, 'hechos_transaccion': 989409}",20.3

@@ -1,0 +1,74 @@
+| variable | fuente | corte | grupo | K | moda | prop_moda | H_bits | H_norm |
+|---|---|---|---|---|---|---|---|---|
+| tipo | PaySim | clase | Legítima | 5 | CASH_OUT | 0.352 | 1.886 | 0.812 |
+| tipo | PaySim | clase | Fraude | 2 | TRANSFER | 0.507 | 1.000 | 1.000 |
+| tipo | PaySim | semana 1 | Legítima | 5 | CASH_OUT | 0.357 | 1.882 | 0.811 |
+| tipo | PaySim | semana 1 | Fraude | 2 | TRANSFER | 0.526 | 0.998 | 0.998 |
+| tipo | PaySim | semana 2 | Legítima | 5 | CASH_OUT | 0.353 | 1.881 | 0.810 |
+| tipo | PaySim | semana 2 | Fraude | 2 | TRANSFER | 0.518 | 0.999 | 0.999 |
+| tipo | PaySim | semana 3 | Legítima | 5 | CASH_OUT | 0.349 | 1.894 | 0.816 |
+| tipo | PaySim | semana 3 | Fraude | 2 | CASH_OUT | 0.525 | 0.998 | 0.998 |
+| tipo | PaySim | semana 4 | Legítima | 5 | PAYMENT | 0.358 | 1.906 | 0.821 |
+| tipo | PaySim | semana 4 | Fraude | 2 | CASH_OUT | 0.503 | 1.000 | 1.000 |
+| tipo | PaySim | semana 5 | Legítima | 5 | PAYMENT | 0.331 | 1.931 | 0.832 |
+| tipo | PaySim | semana 5 | Fraude | 2 | TRANSFER | 0.525 | 0.998 | 0.998 |
+| tipo | IEEE-CIS | clase | Legítima | 5 | W | 0.802 | 1.084 | 0.467 |
+| tipo | IEEE-CIS | clase | Fraude | 5 | W | 0.528 | 1.780 | 0.766 |
+| tipo | IEEE-CIS | semana 1 | Legítima | 5 | W | 0.743 | 1.272 | 0.548 |
+| tipo | IEEE-CIS | semana 1 | Fraude | 4 | W | 0.559 | 1.565 | 0.783 |
+| tipo | IEEE-CIS | semana 2 | Legítima | 5 | W | 0.640 | 1.554 | 0.669 |
+| tipo | IEEE-CIS | semana 2 | Fraude | 4 | W | 0.532 | 1.696 | 0.848 |
+| tipo | IEEE-CIS | semana 3 | Legítima | 5 | W | 0.541 | 1.777 | 0.766 |
+| tipo | IEEE-CIS | semana 3 | Fraude | 5 | W | 0.378 | 1.855 | 0.799 |
+| tipo | IEEE-CIS | semana 4 | Legítima | 5 | W | 0.472 | 1.857 | 0.800 |
+| tipo | IEEE-CIS | semana 4 | Fraude | 4 | W | 0.447 | 1.831 | 0.916 |
+| tipo | IEEE-CIS | semana 5 | Legítima | 5 | W | 0.818 | 0.999 | 0.430 |
+| tipo | IEEE-CIS | semana 5 | Fraude | 4 | W | 0.440 | 1.756 | 0.878 |
+| tipo | IEEE-CIS | semana 6 | Legítima | 5 | W | 0.858 | 0.839 | 0.361 |
+| tipo | IEEE-CIS | semana 6 | Fraude | 5 | W | 0.674 | 1.529 | 0.658 |
+| tipo | IEEE-CIS | semana 7 | Legítima | 5 | W | 0.867 | 0.810 | 0.349 |
+| tipo | IEEE-CIS | semana 7 | Fraude | 4 | W | 0.782 | 1.031 | 0.516 |
+| tipo | IEEE-CIS | semana 8 | Legítima | 5 | W | 0.858 | 0.854 | 0.368 |
+| tipo | IEEE-CIS | semana 8 | Fraude | 4 | W | 0.622 | 1.322 | 0.661 |
+| tipo | IEEE-CIS | semana 9 | Legítima | 5 | W | 0.863 | 0.813 | 0.350 |
+| tipo | IEEE-CIS | semana 9 | Fraude | 5 | W | 0.685 | 1.431 | 0.616 |
+| tipo | IEEE-CIS | semana 10 | Legítima | 5 | W | 0.850 | 0.850 | 0.366 |
+| tipo | IEEE-CIS | semana 10 | Fraude | 4 | W | 0.577 | 1.623 | 0.812 |
+| tipo | IEEE-CIS | semana 11 | Legítima | 5 | W | 0.834 | 0.960 | 0.413 |
+| tipo | IEEE-CIS | semana 11 | Fraude | 5 | W | 0.378 | 2.065 | 0.889 |
+| tipo | IEEE-CIS | semana 12 | Legítima | 5 | W | 0.862 | 0.799 | 0.344 |
+| tipo | IEEE-CIS | semana 12 | Fraude | 5 | W | 0.392 | 2.019 | 0.869 |
+| tipo | IEEE-CIS | semana 13 | Legítima | 5 | W | 0.884 | 0.702 | 0.302 |
+| tipo | IEEE-CIS | semana 13 | Fraude | 5 | W | 0.554 | 1.623 | 0.699 |
+| tipo | IEEE-CIS | semana 14 | Legítima | 5 | W | 0.896 | 0.662 | 0.285 |
+| tipo | IEEE-CIS | semana 14 | Fraude | 5 | W | 0.572 | 1.660 | 0.715 |
+| tipo | IEEE-CIS | semana 15 | Legítima | 5 | W | 0.885 | 0.713 | 0.307 |
+| tipo | IEEE-CIS | semana 15 | Fraude | 5 | W | 0.412 | 1.944 | 0.837 |
+| tipo | IEEE-CIS | semana 16 | Legítima | 5 | W | 0.850 | 0.855 | 0.368 |
+| tipo | IEEE-CIS | semana 16 | Fraude | 5 | W | 0.565 | 1.637 | 0.705 |
+| tipo | IEEE-CIS | semana 17 | Legítima | 5 | W | 0.838 | 0.895 | 0.386 |
+| tipo | IEEE-CIS | semana 17 | Fraude | 5 | W | 0.458 | 1.913 | 0.824 |
+| tipo | IEEE-CIS | semana 18 | Legítima | 5 | W | 0.870 | 0.789 | 0.340 |
+| tipo | IEEE-CIS | semana 18 | Fraude | 4 | W | 0.573 | 1.582 | 0.791 |
+| tipo | IEEE-CIS | semana 19 | Legítima | 5 | W | 0.859 | 0.840 | 0.362 |
+| tipo | IEEE-CIS | semana 19 | Fraude | 5 | W | 0.649 | 1.419 | 0.611 |
+| tipo | IEEE-CIS | semana 20 | Legítima | 5 | W | 0.880 | 0.740 | 0.319 |
+| tipo | IEEE-CIS | semana 20 | Fraude | 4 | W | 0.662 | 1.269 | 0.635 |
+| tipo | IEEE-CIS | semana 21 | Legítima | 5 | W | 0.868 | 0.814 | 0.350 |
+| tipo | IEEE-CIS | semana 21 | Fraude | 5 | W | 0.632 | 1.392 | 0.599 |
+| tipo | IEEE-CIS | semana 22 | Legítima | 5 | W | 0.862 | 0.826 | 0.356 |
+| tipo | IEEE-CIS | semana 22 | Fraude | 4 | W | 0.450 | 1.819 | 0.910 |
+| tipo | IEEE-CIS | semana 23 | Legítima | 5 | W | 0.858 | 0.838 | 0.361 |
+| tipo | IEEE-CIS | semana 23 | Fraude | 5 | W | 0.475 | 1.863 | 0.803 |
+| tipo | IEEE-CIS | semana 24 | Legítima | 5 | W | 0.814 | 1.016 | 0.438 |
+| tipo | IEEE-CIS | semana 24 | Fraude | 5 | C | 0.451 | 1.914 | 0.824 |
+| tipo | IEEE-CIS | semana 25 | Legítima | 5 | W | 0.868 | 0.795 | 0.342 |
+| tipo | IEEE-CIS | semana 25 | Fraude | 5 | C | 0.450 | 1.601 | 0.689 |
+| tipo | IEEE-CIS | semana 26 | Legítima | 5 | W | 0.866 | 0.813 | 0.350 |
+| tipo | IEEE-CIS | semana 26 | Fraude | 5 | W | 0.510 | 1.678 | 0.723 |
+| franja horaria | PaySim | clase | Legítima | 4 | tarde | 0.438 | 1.596 | 0.798 |
+| franja horaria | PaySim | clase | Fraude | 4 | manana | 0.279 | 1.996 | 0.998 |
+| franja horaria | IEEE-CIS | clase | Legítima | 4 | noche | 0.425 | 1.725 | 0.862 |
+| franja horaria | IEEE-CIS | clase | Fraude | 4 | noche | 0.424 | 1.795 | 0.898 |
+| franja horaria | ULB | clase | Legítima | 4 | tarde | 0.339 | 1.856 | 0.928 |
+| franja horaria | ULB | clase | Fraude | 4 | tarde | 0.272 | 1.998 | 0.999 |

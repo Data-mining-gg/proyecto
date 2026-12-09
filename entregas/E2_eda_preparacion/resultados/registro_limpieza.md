@@ -1,0 +1,19 @@
+| fuente | problema | variable | filas_o_celdas | decision | justificacion |
+|---|---|---|---|---|---|
+| PaySim | valor tope | amount | 279 | conservar y marcar con monto_en_tope | Es un límite del simulador, no un error de captura. Quitar esas filas borraría 28 fraudes |
+| PaySim | atípicos | amount | 33,994 | conservar; para análisis se usa log(1 + monto) | La tasa de fraude entre atípicos es 8.8 veces la general: son justo el fenómeno de P1 y P3 |
+| PaySim | ceros estructurales | oldbalanceDest, newbalanceDest | 214,574 | conservar los ceros y marcar es_destino_comercio | Los comercios no llevan saldo en PaySim: el 0 no es un dato perdido |
+| PaySim | inconsistencia de saldos | oldbalanceOrg, newbalanceOrig | 506,837 | no corregir; se guarda solo saldo origen en el DW como control y no entra al modelado | No hay forma de saber cuál de los tres valores está mal, y el autor avisa que los saldos filtran la etiqueta |
+| IEEE-CIS | faltantes > 90 % | dist2, D6, D7, D12, D13, D14, id_03, id_04, id_07, id_08, id_18, id_21, id_22, id_23, id_24, id_25, id_26, id_27 | 18 | descartar 18 variables | Con menos de 10 % de datos no se puede estimar nada estable; imputar inventaría más del 90 % de la columna |
+| IEEE-CIS | faltantes | addr1, addr2 | 5,336 | conservar filas; marcar addr1_faltante; la cuenta queda como card1-NA | La ausencia no es al azar: la tasa de fraude sin addr1 es 4 veces mayor. Borrar o imputar escondería esa señal |
+| IEEE-CIS | faltantes estructurales | id_* categóricas, DeviceType, DeviceInfo | 56,441 | categoría SIN_IDENTITY e indicador tiene_identity | No es dato perdido: la transacción no tiene registro de identity. La tasa de fraude cambia mucho entre ambos grupos |
+| IEEE-CIS | inconsistencia de categorías | P_emaildomain, R_emaildomain | 59,301 | mapear dominio a proveedor (gmail.com y gmail -> gmail; hotmail, outlook, live y msn -> microsoft; ...) | Son el mismo proveedor escrito distinto: 56 dominios quedan en 32 proveedores (antes de agrupar raras) |
+| IEEE-CIS | faltantes en categóricas | ProductCD, card4, card6, P_emaildomain, R_emaildomain, M1, M2, M3, ... | 326,335 | categoría FALTANTE | En categóricas el faltante puede ser informativo; como categoría propia no se inventa un valor |
+| IEEE-CIS | categorías raras | 29 categóricas | 20,868 | agrupar las de menos de 1% (en entrenamiento) en OTROS | Con menos de 1 % no hay frecuencias esperadas >= 5 para chi-cuadrada y la entropía se infla con K |
+| IEEE-CIS | faltantes en numéricas | 383 numéricas (C, D, V, dist, card) | 11,679,789 | no se imputan en el dataset limpio; dentro del PCA se imputa con la mediana de entrenamiento | Imputar aquí con todo el dataset sería fuga. Los árboles del modelado aceptan faltantes |
+| IEEE-CIS | rango | D4, D11, D15 | 3 | conservar | Son 3 filas y Vesta no documenta el rango de las D; no hay base para decir que son error |
+| IEEE-CIS | atípicos | TransactionAmt | 7,245 | conservar; para análisis se usa log(1 + monto) | Montos altos legítimos y fraudulentos; la tasa de fraude entre ellos es mayor |
+| ULB | duplicados exactos | las 31 columnas | 1,081 | eliminar los duplicados y quedarse con la primera aparición | Mismo segundo, mismo monto y mismas 28 componentes: es la misma transacción repetida. Romperían la unicidad del grano y contarían doble 19 fraudes |
+| ULB | ceros | Amount | 1,808 | conservar y marcar monto_cero | Un cargo de 0 es posible (verificación de tarjeta) y 25 de ellos son fraude: es señal, no error |
+| ULB | atípicos | Amount | 31,685 | conservar; para análisis se usa log(1 + monto) | No hay evidencia de error de captura |
+| todas | perfil histórico | n_previas, z_monto, ... | 989,409 | recalcular después de limpiar | Al quitar duplicados cambia el historial de las cuentas; el perfil se calcula sobre los datos limpios |

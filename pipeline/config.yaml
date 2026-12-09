@@ -1,0 +1,133 @@
+# Parámetros del pipeline E2. Las rutas son relativas a la carpeta pipeline/.
+
+semilla: 2027
+
+# Dónde corre el pipeline:
+#   local    -> lee CSV de staging y escribe el DW en un archivo DuckDB
+#   bigquery -> lee de fraude_staging y escribe en fraude_dw / fraude_mart
+backend: local
+
+# Qué datos de staging se usan (se elige con --perfil):
+#   completo -> las mismas muestras que están en BigQuery (data/staging/, no se suben al repo)
+#   muestra  -> la muestra chica que sí está en el repo (data/sample/), para probar rápido
+perfiles:
+  completo:
+    staging_dir: data/staging
+    paysim: paysim_muestra.csv
+    ieee_transaction: ieee_transaction_muestra.csv
+    ieee_identity: ieee_identity_muestra.csv
+    ulb: ulb_creditcard.csv
+  muestra:
+    staging_dir: data/sample
+    paysim: paysim_muestra.csv.gz
+    ieee_transaction: ieee_transaction_muestra.csv.gz
+    ieee_identity: ieee_identity_muestra.csv.gz
+    ulb: ulb_creditcard.csv.gz
+
+# Archivos originales de Kaggle (opcionales). Solo se usan para regenerar staging
+# y para comparar la muestra contra la población en el paso de muestreo.
+poblacion:
+  dir: data/raw
+  paysim: paysim.csv
+  ieee_transaction: train_transaction.csv
+  ulb: creditcard.csv
+
+bigquery:
+  proyecto: null            # null = el de las credenciales (gcloud config / GOOGLE_CLOUD_PROJECT)
+  ubicacion: US
+  staging: fraude_staging
+  dw: fraude_dw
+  mart: fraude_mart
+  ulb_publica: bigquery-public-data.ml_datasets.ulb_fraud_detection
+
+local:
+  duckdb: salidas/almacen_local.duckdb
+  hilos: 4                 # DuckDB usa todos los núcleos si no se limita
+  memoria: 4GB
+
+salidas:
+  dir: salidas                                   # registros y tablas intermedias (no se suben)
+  resultados: ../entregas/E2_eda_preparacion/resultados   # tablas que se muestran en el sitio
+  img: ../entregas/E2_eda_preparacion/img
+
+sql:
+  ddl: ../sql/ddl_dw.sql
+  mart: ../sql/consultas_mart.sql
+  resultados_mart: ../sql/resultados_mart.sql
+  validaciones: ../sql/validaciones.sql
+
+# Partición temporal para evitar fuga: todo lo que aprende parámetros
+# (cortes de cuantiles, medianas, estandarización, PCA, selección por chi2)
+# se ajusta solo con el 80 % más antiguo de las transacciones de cada fuente
+# (el corte es por número de transacciones, no por días).
+particion:
+  fraccion_entrenamiento: 0.8
+
+calidad:
+  # en ULB, montos de 0 son legítimos (verificaciones de tarjeta) y se conservan con indicador
+  tolerancia_saldo: 0.01
+
+limpieza:
+  categoria_rara: 0.01          # categorías con menos del 1 % de las filas van a "OTROS"
+  max_faltantes_variable: 0.90  # variables con más del 90 % de faltantes se descartan
+
+reduccion:
+  alfa: 0.01                    # p ajustada (Holm) para chi-cuadrada
+  v_cramer_min: 0.01            # tamaño de efecto mínimo (con 0.1 % de fraude la V se comprime: type en PaySim da 0.048)
+  rho_redundancia: 0.95         # |rho de Spearman| a partir del cual dos variables son redundantes
+  bins_numericas: 5             # cuantiles para discretizar numéricas antes de chi2
+  varianza_pca: 0.90            # varianza acumulada objetivo
+  max_faltantes_pca: 0.50       # las V de IEEE con más faltantes no entran al PCA
+
+muestreo:
+  # La muestra de staging ya es un muestreo por conglomerados (1 de cada 10 cuentas, crc32).
+  # Aquí no se vuelve a muestrear ni se sobremuestrea (eso va después de partir en el modelado).
+  fraccion_cuentas: 10
+  ks_alfa: 0.01
+  muestra_repo:                 # para generar data/sample/ (crc32 sobre la cuenta, 1 de cada N)
+    fraccion_paysim: 20
+    fraccion_ieee: 20
+    fraccion_ulb: 10            # ULB no tiene cuenta: aleatorio simple con la semilla
+
+fuentes:
+  - fuente_key: 1
+    nombre_fuente: PaySim
+    propietario: Edgar Lopez-Rojas (Kaggle)
+    url_origen: https://www.kaggle.com/datasets/ealaxi/paysim1
+    licencia: CC BY-SA 4.0
+    es_sintetica: true
+    moneda: moneda local simulada
+    dominio: dinero movil
+  - fuente_key: 2
+    nombre_fuente: IEEE-CIS
+    propietario: IEEE-CIS y Vesta Corporation (Kaggle)
+    url_origen: https://www.kaggle.com/competitions/ieee-fraud-detection
+    licencia: Reglas de la competencia (uso no comercial)
+    es_sintetica: false
+    moneda: USD
+    dominio: e-commerce
+  - fuente_key: 3
+    nombre_fuente: ULB
+    propietario: Worldline y MLG-ULB
+    url_origen: bigquery-public-data.ml_datasets.ulb_fraud_detection
+    licencia: ODbL
+    es_sintetica: false
+    moneda: EUR (no declarada)
+    dominio: tarjeta de credito
+
+# categoria_conformada y canal por código original (el mapeo de ProductCD es supuesto nuestro)
+tipos:
+  PaySim:
+    CASH_IN:  [DEPOSITO, agente]
+    CASH_OUT: [RETIRO, agente]
+    DEBIT:    [RETIRO, banco]
+    PAYMENT:  [PAGO_COMERCIO, app]
+    TRANSFER: [TRANSFERENCIA, app]
+  IEEE-CIS:
+    W: [PAGO_COMERCIO, web]
+    C: [PAGO_COMERCIO, web]
+    H: [PAGO_COMERCIO, web]
+    R: [PAGO_COMERCIO, web]
+    S: [SERVICIO, web]
+  ULB:
+    TARJETA: [PAGO_TARJETA, tarjeta]

@@ -1,6 +1,9 @@
 project:
   type: website
   output-dir: docs
+  render:
+    - "*.qmd"
+    - "entregas/**/*.qmd"
 
 website:
   title: "Proyecto Integrador · Minería de Datos"
@@ -44,6 +47,24 @@ website:
           - href: entregas/E1_arquitectura_dw/trazabilidad.qmd
             text: Matriz de trazabilidad
           - href: entregas/E1_arquitectura_dw/uso_ia.qmd
+            text: Uso de IA
+      - text: "E2 · EDA y Preparación"
+        menu:
+          - href: entregas/E2_eda_preparacion/index.qmd
+            text: Resumen de E2
+          - href: entregas/E2_eda_preparacion/eda.qmd
+            text: Análisis exploratorio (EDA)
+          - href: entregas/E2_eda_preparacion/preparacion.qmd
+            text: Preparación de los datos
+          - href: entregas/E2_eda_preparacion/pipeline.qmd
+            text: Pipeline y DW poblado
+          - href: entregas/E2_eda_preparacion/decisiones.qmd
+            text: Decisiones (no técnico)
+          - href: entregas/E2_eda_preparacion/trazabilidad.qmd
+            text: Matriz de trazabilidad
+          - href: entregas/E2_eda_preparacion/ajustes.qmd
+            text: Ajustes a E1
+          - href: entregas/E2_eda_preparacion/uso_ia.qmd
             text: Uso de IA
   page-footer:
     left: "Vega Navas · Cimmino Yáñez · Benítez Pérez · Herrera Cuamatla — Facultad de Ciencias, UNAM"

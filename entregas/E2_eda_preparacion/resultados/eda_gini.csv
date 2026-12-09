@@ -1,0 +1,16 @@
+variable,unidad,fuente,grupo,n_unidades,gini,top10_participacion,ceros
+monto,transacción,PaySim,todas,635146,0.688263697399444,0.5239973633869888,0
+monto,transacción,PaySim,Legítima,634311,0.6862759756335011,0.5207222027073336,0
+monto,transacción,PaySim,Fraude,835,0.6912932785940675,0.5316175527515752,0
+monto,transacción,IEEE-CIS,todas,70537,0.5502398619939641,0.44916110697910383,0
+monto,transacción,IEEE-CIS,Legítima,68287,0.549653425660714,0.44974126834099826,0
+monto,transacción,IEEE-CIS,Fraude,2250,0.5623654446574184,0.4293472868190546,0
+monto,transacción,ULB,todas,284807,0.7537971543809066,0.6220241236605516,1825
+monto,transacción,ULB,Legítima,284315,0.7536759095059655,0.6219340591023559,1798
+monto,transacción,ULB,Fraude,492,0.7833087155138356,0.6201124035951987,27
+transacciones,cuenta perfilada,PaySim,todas,57109,0.5265581065801583,0.36608238304024043,0
+monto total,cuenta perfilada,PaySim,todas,57109,0.6611306540644561,0.5051493966186067,0
+monto defraudado,cuenta con fraude,PaySim,Fraude,832,0.6909485828627349,0.5316175527515752,0
+transacciones,cuenta perfilada,IEEE-CIS,todas,3985,0.837248539786793,0.7830925613507804,0
+monto total,cuenta perfilada,IEEE-CIS,todas,3985,0.8513977968754898,0.7860910754059188,0
+monto defraudado,cuenta con fraude,IEEE-CIS,Fraude,367,0.6844573426850613,0.5349938192016096,0

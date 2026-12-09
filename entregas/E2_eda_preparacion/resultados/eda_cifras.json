@@ -1,0 +1,8 @@
+{
+  "paysim_fraude_tipos": {
+    "TRANSFER": 423,
+    "CASH_OUT": 412
+  },
+  "paysim_marcadas_regla": 1,
+  "paysim_fraudes_marcados": 1
+}

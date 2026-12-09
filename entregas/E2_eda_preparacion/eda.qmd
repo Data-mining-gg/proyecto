@@ -1,0 +1,316 @@
+---
+title: "Análisis exploratorio (EDA)"
+subtitle: "E2 · Parte A"
+---
+
+Todas las tablas de esta página las genera el paso `eda` del [pipeline](pipeline.qmd) y las figuras
+están en `img/`. Las cifras del texto están copiadas de esas tablas; si se vuelve a correr el
+pipeline salen iguales.
+
+## 1. Datos de partida
+
+Trabajamos sobre el **dataset analítico sin limpiar**, al grano que definimos en E1: una fila por
+transacción, con las tres fuentes apiladas. Lo único que hicimos para poder leerlo fue convertir el
+tiempo de cada fuente a día, hora y semana relativos (igual que en E1) y armar las llaves de cuenta.
+
+{{< include resultados/eda_resumen.md >}}
+
+: Tabla 1. Filas, variables y periodo de cada fuente (staging) {.striped}
+
+- **De dónde viene cada fila.** PaySim e IEEE-CIS son las muestras de staging (1 de cada 10 cuentas,
+  con todas sus transacciones; en [preparación](preparacion.qmd#muestreo) comprobamos que se parecen
+  a la población). ULB está completa.
+- **Periodo y territorio.** No hay fechas reales: PaySim cubre 31 días simulados de un servicio de
+  dinero móvil africano; IEEE-CIS unos 6 meses de e-commerce en EE. UU.; ULB 2 días de tarjetas
+  europeas. Por eso "día" y "semana" son relativos dentro de cada fuente.
+- **Variables.** La columna `variables_originales` incluye las que agregamos al leer (tiempo
+  relativo, llaves). IEEE-CIS tiene 434 variables originales (394 de `train_transaction` y 40 de
+  `train_identity`).
+- **Regla de integración.** Las tres fuentes ya vienen a nivel transacción, así que no hubo que
+  agregar nada. IEEE-CIS se arma uniendo `train_transaction` con `train_identity` por
+  `TransactionID` (unión izquierda: solo el 20 % de las transacciones tiene identity).
+- **Historial por cuenta.** Para P1 calculamos, en cada transacción, cuántas transacciones previas
+  tenía su cuenta (destino en PaySim, tarjeta `card1 + addr1` en IEEE-CIS) y qué tan lejos queda su
+  monto del promedio previo (`z_monto`). Es lo mismo que hace la vista `vw_p1` del DataMart.
+
+Como las monedas son distintas, **todo se reporta por fuente**; nunca sumamos ni promediamos montos
+de fuentes distintas.
+
+## 2. Estadística descriptiva
+
+### Localización y variabilidad
+
+::: {.callout-note collapse="true"}
+## Tabla 2. Localización (monto en la moneda de cada fuente)
+{{< include resultados/eda_localizacion.md >}}
+:::
+
+::: {.callout-note collapse="true"}
+## Tabla 3. Variabilidad y forma
+{{< include resultados/eda_variabilidad.md >}}
+:::
+
+Lo que dicen las tablas 2 y 3 sobre el monto:
+
+| Fuente | Media / mediana | Desv. est. / IQR | Lectura |
+|---|---|---|---|
+| PaySim | 179,819 / 74,571 = 2.4 | 623,137 / 194,844 = 3.2 | Muy sesgado a la derecha (asimetría 32.7). La moda es justo 10,000,000: es el tope del simulador (ver Hallazgo 2) |
+| IEEE-CIS | 139.8 / 75.0 = 1.9 | 231.8 / 93.5 = 2.5 | Sesgado, pero mucho menos; la moda (59 USD) y los picos en montos redondos se ven en la Fig. 1 |
+| ULB | 88.3 / 22.0 = 4.0 | 250.1 / 71.6 = 3.5 | El más sesgado en proporción: la mitad de los cargos es de menos de 22 y hay 1,825 cargos de 0 |
+
+En las tres fuentes la media está muy por encima de la mediana y la desviación estándar es varias
+veces el IQR: hay una cola de montos grandes que jala la media. Por eso usamos mediana, IQR y MAD
+para describir "lo normal", y la media recortada al 10 % queda en medio (106,716 en PaySim).
+
+Comparando por clase:
+
+- En **PaySim** el fraude es mucho más grande: mediana de 426,532 contra 74,356 de las legítimas.
+- En **IEEE-CIS** casi no cambia: mediana de 82 contra 75 USD.
+- En **ULB** el fraude tiene mediana *menor* (9.25 contra 22), pero media mayor (122 contra 88): hay
+  muchos fraudes de montos mínimos (prueba de tarjeta) y algunos grandes.
+
+Es decir, el monto por sí solo separa el fraude en el dato sintético, pero no en los reales. Esto
+alimenta P2 (Hallazgo 5).
+
+### Numérica por grupo
+
+{{< include resultados/eda_grupos.md >}}
+
+: Tabla 4. Mediana e IQR del monto por tipo de transacción y clase {.striped}
+
+![](img/fig02_monto_por_tipo.png)
+
+**Fig. 2.** Usamos cajas por grupo ordenadas por mediana, como pide la guía para numérica por
+grupos. En PaySim los tipos con fraude (TRANSFER y CASH_OUT) son también los de montos más altos, y
+dentro de CASH_OUT el fraude está claramente por encima. En IEEE-CIS el fraude queda un poco arriba
+en todos los productos, sobre todo en H y R.
+
+### Distribución del monto
+
+![](img/fig01_monto_histograma.png)
+
+**Fig. 1.** Histogramas con dos anchos de intervalo (30 y 120), por fuente y clase. Usamos
+`log10(monto + 1)` porque el monto abarca de 7 a 8 órdenes de magnitud; en escala lineal todo
+queda pegado al cero. Con 120 intervalos aparecen cosas que con 30 se esconden: en IEEE-CIS los picos
+de montos redondos (precios de catálogo), en ULB la barra de fraudes en 0 y 1, y en PaySim la barra
+de fraude pegada al tope de 10 millones (log10 = 7).
+
+### Heterogeneidad de las categóricas
+
+{{< include resultados/eda_entropia.md >}}
+
+: Tabla 5. Número de categorías, moda y entropía normalizada {.striped}
+
+![](img/fig03_categorias.png)
+
+**Fig. 3.** Barras ordenadas por frecuencia y un Pareto para el dominio de correo, que es la
+categórica con más concentración. En PaySim los tipos están bastante repartidos (H~norm~ = 0.81);
+en IEEE-CIS el producto W se lleva el 79 % (H~norm~ = 0.48), así que cualquier promedio de IEEE-CIS
+es casi el promedio de W.
+
+## 3. Gini y entropía
+
+### Coeficiente de Gini
+
+Unidad de agregación y ceros, como pide la consigna:
+
+- **Monto por transacción**: la unidad es la transacción. Los montos de 0 de ULB (1,825) se dejan
+  dentro, porque son transacciones reales.
+- **Transacciones por cuenta**: la unidad es la cuenta perfilada (cuenta destino de cliente en
+  PaySim, `card1 + addr1` en IEEE-CIS). No hay ceros, porque solo existen cuentas con al menos una
+  transacción. En PaySim dejamos fuera a los comercios (`M...`), que nunca repiten.
+- Usamos **conteos y montos**, no tasas: lo que queremos saber es qué tanto se concentra el volumen
+  y el dinero.
+
+{{< include resultados/eda_gini.md >}}
+
+: Tabla 6. Gini y participación del 10 % superior {.striped}
+
+![](img/fig05_lorenz.png)
+
+**Fig. 5.** Curvas de Lorenz.
+
+- **Monto.** Gini de 0.69 en PaySim, 0.55 en IEEE-CIS y 0.75 en ULB. En PaySim el 10 % de las
+  transacciones más grandes junta el 52 % del dinero; en ULB, el 62 %. Para P3 esto importa:
+  el costo del fraude no detectado está en pocas transacciones grandes, así que un umbral
+  que acierte en los montos altos ahorra mucho más que uno que acierte en muchos montos chicos. El
+  Gini del monto **dentro del fraude** es casi igual al de las legítimas (0.69 contra 0.69 en
+  PaySim): el fraude no está más concentrado, es más grande en general.
+- **Actividad por cuenta.** Aquí las dos fuentes se separan mucho: 0.53 en PaySim contra 0.84 en
+  IEEE-CIS, donde el 10 % de las "cuentas" junta el 78 % de las transacciones y una sola llega a
+  2,107. Una persona no compra 2,107 veces en 6 meses: la aproximación `card1 + addr1` está
+  juntando a muchos tarjetahabientes en una sola cuenta. Esto limita P1 en IEEE-CIS (Hallazgo 6).
+
+![](img/fig06_gini_entropia_semana.png)
+
+**Fig. 6.** Las mismas medidas por semana. El Gini del monto es estable en las dos fuentes (0.49 a
+0.58 en IEEE-CIS). El Gini de actividad de PaySim cae de 0.51 a 0.03 en las últimas semanas, pero
+no porque la actividad se reparta mejor: en esas semanas casi no hay transacciones (Hallazgo 3) y
+cada cuenta aparece una o dos veces.
+
+### Entropía
+
+{{< include resultados/eda_entropia_grupos.md >}}
+
+: Tabla 7. Entropía normalizada por clase y por semana {.striped}
+
+- **Tipo de transacción en PaySim.** Las legítimas usan los 5 tipos (H~norm~ = 0.81). Los fraudes
+  solo usan 2 (TRANSFER y CASH_OUT) y se reparten casi exactamente a la mitad entre ellos: 1 bit,
+  que sobre las 2 categorías que usan da H~norm~ = 1.00, pero sobre las 5 posibles es solo 0.43.
+  Es decir, el fraude está muy concentrado en el tipo, cosa que ya esperábamos de E0.
+- **Producto en IEEE-CIS.** Pasa lo contrario: el fraude es *más* diverso que lo legítimo (0.77
+  contra 0.47), porque C y S tienen tasas de fraude de 9 a 11 % (Fig. 4) y le quitan peso a W.
+- **Por semana (Fig. 6, derecha).** En IEEE-CIS la entropía de las legítimas sube de 0.55 a 0.80 en
+  las primeras 4 semanas y después baja y se queda entre 0.28 y 0.44. La mezcla de productos
+  cambió en el primer mes. Es un cambio de población que P4 tiene que considerar al validar en el
+  tiempo.
+- **Franja horaria.** Las legítimas de PaySim siguen un ciclo diario (H~norm~ = 0.80, la tarde es la
+  moda); los fraudes se reparten casi igual en las cuatro franjas (0.998). El fraude del simulador
+  no tiene horario (Hallazgo 3).
+- **Dominio de correo.** Con los 57 valores crudos H~norm~ = 0.49; al agrupar las categorías con
+  menos de 1 % en "OTROS" queda K = 9 y H~norm~ = 0.80. El valor cambia mucho con K, por eso
+  comparamos siempre con el mismo criterio de agrupación.
+
+## 4. Visualizaciones de relaciones
+
+![](img/fig04_tasa_fraude_categoria.png)
+
+**Fig. 4.** Tasa de fraude por categoría con su intervalo de 95 %. La guía sugiere barras apiladas
+al 100 % para categórica contra categórica, pero con tasas de 0.1 % la parte de fraude no se ve en
+una barra apilada; por eso mostramos la tasa con su intervalo, que es lo que importa para comparar.
+
+{{< include resultados/eda_tasas.md >}}
+
+: Tabla 8. Tasas de fraude por categoría {.striped}
+
+![](img/fig07_serie_temporal.png)
+
+**Fig. 7.** Serie de tiempo con el eje en orden. En PaySim el eje y es simétrico-logarítmico porque
+de noche hay horas sin transacciones y de día miles; en escala lineal la curva del fraude
+(alrededor de una por hora) no se vería. IEEE-CIS va en escala lineal.
+
+![](img/fig08_fraude_por_hora.png)
+
+**Fig. 8.** Tasa de fraude por hora del día, en escala log porque PaySim va de 0.07 % a casi 5 %.
+
+![](img/fig10_fuga_saldos.png)
+
+**Fig. 10.** Numérica contra numérica con *hexbin*, porque son 634 mil puntos legítimos; los
+fraudes van encima como círculos. Casi todos los fraudes caen en la diagonal monto = saldo.
+
+![](img/fig11_correlacion_paysim.png)
+
+**Fig. 11.** Correlación de Spearman (monótona, porque nada aquí es lineal) entre las numéricas de
+PaySim. Los saldos de origen antes y después están muy correlacionados entre sí (0.80) y los de
+destino también (0.94). El saldo de destino también sube con `n_previas` (0.88): una cuenta que ha
+recibido más veces tiene más saldo, así que el saldo de destino es en parte un resumen del historial. Ninguna numérica tiene una correlación fuerte con `isFraud`: con 0.13 % de
+fraude, la correlación con la etiqueta siempre queda cerca de 0; por eso en la reducción usamos
+chi-cuadrada con V de Cramér.
+
+![](img/fig12_faltantes_ieee.png)
+
+{{< include resultados/eda_faltantes_familias.md >}}
+
+: Tabla 9. Faltantes por familia de variables en IEEE-CIS {.striped}
+
+**Fig. 12.** En IEEE-CIS falta el 46 % de las celdas, pero no de forma pareja: las `id_*` y
+`Device*` faltan en el 80 % porque solo existen cuando hay registro de identity; las C no faltan
+nunca. El tratamiento está en [preparación](preparacion.qmd).
+
+## 5. Hallazgos
+
+Cada hallazgo tiene una frase, su evidencia, su tipo, la pregunta de E0 que toca y qué implica.
+
+### H1. La mayoría de los fraudes de PaySim van a cuentas destino que nunca habían recibido nada
+
+| Campo | Registro |
+|---|---|
+| Hallazgo | El 64.7 % de los fraudes de PaySim va a una cuenta destino de cliente sin ninguna transacción previa, contra 13.5 % de las legítimas; en TRANSFER, la tasa de fraude es 6.65 % si el destino es nuevo y 0.006 % si ya tenía historial |
+| Evidencia | Fig. 9, tablas `eda_historial` y `eda_historial_tipo` (abajo) |
+| Tipo | **Inesperado** |
+| Vínculo con E0 | **P1.** E0 suponía que el fraude se ve como una desviación del historial de la cuenta. Para dos tercios de los fraudes de PaySim no hay historial contra el cual comparar: lo raro no es el monto sino que la cuenta sea nueva. P1 no se cae, pero se tiene que responder en dos partes: cuentas sin historial (arranque en frío) y cuentas con historial |
+| Consecuencia | Conservar `sin_historial` y `n_previas` como variables; en el modelado tratar aparte las transacciones sin historial (no se les puede calcular `z_monto`) |
+
+![](img/fig09_historial_cuenta.png)
+
+{{< include resultados/eda_historial_tipo.md >}}
+
+: Tabla 10. Tasa de fraude en PaySim según si la cuenta destino ya tenía historial {.striped}
+
+### H2. Los saldos de PaySim delatan el fraude y el monto tiene un tope
+
+| Campo | Registro |
+|---|---|
+| Hallazgo | En el 98.3 % de los fraudes el monto es igual al saldo de origen y la cuenta queda en 0 (0 % en legítimas); ningún fraude pasa de 10,000,000 y 28 quedan exactamente ahí |
+| Evidencia | Fig. 10 y tabla `eda_fuga_saldos` |
+| Tipo | Esperado (el autor del dataset avisa de la fuga; lo confirmamos con cifras) |
+| Vínculo con E0 | **P1 y P2.** Confirma que quitar los saldos fue correcto (lo decidimos en E1). Con ellos cualquier modelo "detectaría" el fraude sin aprender nada útil |
+| Consecuencia | Saldos fuera del modelado (solo quedan en el DW como control). Marcar `monto_en_tope` |
+
+{{< include resultados/eda_fuga_saldos.md >}}
+
+: Tabla 11. Comportamiento de los saldos de origen por clase {.striped}
+
+### H3. El fraude de PaySim no sigue el ritmo de las transacciones legítimas
+
+| Campo | Registro |
+|---|---|
+| Hallazgo | PaySim genera unos 27 fraudes al día todos los días, mientras que las legítimas caen de ~40 mil al día a ~2 mil después del día 18; la tasa de fraude semanal sube de 0.07 % a 1.2 % |
+| Evidencia | Fig. 7, Fig. 8, tabla `eda_semanal` (abajo) y entropía por franja (Tabla 7) |
+| Tipo | **Inesperado** |
+| Vínculo con E0 | **P4.** En PaySim la tasa de fraude no es estable, pero no por un cambio de comportamiento sino porque el simulador baja el volumen legítimo. Una validación temporal ingenua diría que "el modelo se degrada" cuando lo que cambia es la proporción. También explica la tasa de 4.65 % de madrugada: no es que haya más fraude de noche, es que casi no hay nada más |
+| Consecuencia | En el modelado, validar por tiempo reportando métricas que no dependan de la proporción (por ejemplo, la tasa de detección de fraudes) además de la precisión. La partición de entrenamiento (80 % más antiguo de las transacciones) tiene 0.08 % de fraude y la de prueba 0.35 % ([preparación](preparacion.qmd)) |
+
+{{< include resultados/eda_semanal.md >}}
+
+: Tabla 12. Volumen y fraude por semana relativa {.striped}
+
+### H4. En IEEE-CIS los faltantes dicen algo
+
+| Campo | Registro |
+|---|---|
+| Hallazgo | Sin `addr1` la tasa de fraude es 11.0 % contra 2.5 % con dirección; con registro de identity es 7.4 % contra 2.1 % sin él |
+| Evidencia | Fig. 4 y Tabla 8 |
+| Tipo | Inesperado (en E0 los faltantes eran solo un problema de calidad) |
+| Vínculo con E0 | **P2** (qué variables separan el fraude con datos reales) y **P1** en IEEE-CIS, porque `addr1` es parte de la llave de cuenta |
+| Consecuencia | No imputar ni borrar esas filas; agregar los indicadores `addr1_faltante` y `tiene_identity` |
+
+### H5. El monto separa el fraude en el dato sintético, pero no en los reales
+
+| Campo | Registro |
+|---|---|
+| Hallazgo | La mediana del fraude es 5.7 veces la de las legítimas en PaySim, 1.1 veces en IEEE-CIS y 0.4 veces en ULB |
+| Evidencia | Fig. 1, Tabla 2 |
+| Tipo | Esperado en parte; no esperábamos que en ULB el fraude fuera más chico |
+| Vínculo con E0 | **P2.** Lo que funciona en PaySim no necesariamente pasa a datos reales; justo lo que P2 quiere medir |
+| Consecuencia | No usar el monto absoluto como señal común entre fuentes; usar el monto relativo al historial de la cuenta (`z_monto`) y validar siempre por fuente |
+
+### H6. Desviarse del historial de monto funciona en PaySim, pero no en IEEE-CIS (resultado negativo)
+
+| Campo | Registro |
+|---|---|
+| Hallazgo | Con al menos 2 transacciones previas, cuando el monto está a más de 3 desviaciones del promedio de la cuenta la tasa de fraude sube de 0.05 % a 0.37 % en PaySim (7 veces), pero en IEEE-CIS queda igual (3.21 % contra 3.26 %) |
+| Evidencia | Resultado del DataMart `mart_p1_desviacion` ([pipeline](pipeline.qmd#resultados-del-datamart)), Gini de actividad por cuenta de 0.84 (Tabla 6) |
+| Tipo | **Negativo** |
+| Vínculo con E0 | **P1.** En IEEE-CIS no encontramos relación entre desviarse del historial de monto y el fraude. La causa más probable es la llave: `card1 + addr1` junta a muchas personas (una "cuenta" con 2,107 compras), y el promedio de una mezcla de personas no es el perfil de nadie |
+| Consecuencia | P1 queda **parcial** en IEEE-CIS. Para el modelado hay que probar una llave más fina (por ejemplo, agregar `card2`-`card6` y el dominio de correo) antes de concluir que el perfil no sirve |
+
+### H7. La regla fija de PaySim casi no detecta nada
+
+| Campo | Registro |
+|---|---|
+| Hallazgo | `isFlaggedFraud` marca 1 de las 635,146 transacciones; atrapa 1 de 835 fraudes, que equivale al 0.05 % del dinero defraudado |
+| Evidencia | Diagnóstico de calidad y `mart_p3_totales` ([pipeline](pipeline.qmd#resultados-del-datamart)) |
+| Tipo | Esperado (sabíamos que era una regla mala), pero no que fuera tan baja |
+| Vínculo con E0 | **P3.** La línea base contra la que se compararán los umbrales del modelo es prácticamente "no detectar nada" |
+| Consecuencia | En P3 comparar también contra una regla más razonable (por ejemplo, TRANSFER a cuenta destino nueva, H1), para que la comparación no sea trivial |
+
+### Preguntas que no se pueden contestar del todo
+
+Lo decimos aquí para no esconderlo:
+
+- **P1 en IEEE-CIS** queda parcial por H6.
+- **P4** no se puede contestar con estacionalidad real: no hay fechas, y en PaySim el cambio en el
+  tiempo es un efecto del simulador (H3). Lo que sí se puede medir es la estabilidad en IEEE-CIS
+  (26 semanas) y el cambio en la mezcla de productos que vimos en el primer mes.
+- **ULB** no tiene cuenta ni más de 2 días, así que no aporta a P1 ni a P4.
