@@ -1,0 +1,65 @@
+---
+title: "Documentación de uso de herramientas de IA"
+subtitle: "E3 · Modelado, evaluación y checkpoint"
+---
+
+En el checkpoint de E3 usamos **Claude** (modelo Claude Opus 5.5, en Claude Code, con acceso al
+repositorio y a la terminal). Como en E1 y E2, los prompts son **reconstrucciones** de lo que
+pedimos, no copia literal. Todo el código entró por el PR de la rama `e3-checkpoint`, donde se
+declara que fue generado con IA.
+
+## Uso 1. Código de reglas de asociación, clasificación y pruebas
+
+| Campo | Detalle |
+|---|---|
+| Herramienta | Claude Opus 5.5 (Claude Code) |
+| Fecha | 22 de diciembre de 2026 |
+| Tarea | Escribir los pasos `reglas` y `clasificacion` del pipeline (`pipeline/src/reglas.py`, `clasificacion.py`, `datos_modelo.py`), las pruebas de `pipeline/tests/` y el atajo `--sample` |
+| Rol de la IA | Proponer la definición de transacción e ítem, la rejilla de soporte y confianza, los filtros de reglas, la validación temporal, las familias de modelos y la forma de fijar el umbral; escribir el código y correrlo |
+| Rol del equipo | Decidir que el modelado fuera sobre PaySim, que el trabajo entrara por PR y revisar los resultados |
+
+**Prompt (reconstruido)**
+
+> Hay que trabajar con el checkpoint de E3 (consigna en `Entregable_3_AyMD.pdf`): reglas de
+> asociación, al menos un clasificador contra la línea base y stakeholder.qmd. Usa PaySim y súbelo
+> por una rama con PR.
+
+**Cómo se verificó**
+
+| Qué | Cómo | Resultado |
+|---|---|---|
+| Que no haya fuga entre entrenamiento y prueba | Pruebas `test_particion_temporal_sin_traslape`, `test_folds_de_validacion_miran_solo_al_pasado`, `test_perfil_historico_no_ve_el_futuro`, `test_variables_sin_etiqueta_ni_saldos` | En verde |
+| Que el umbral respete el tope de falsos positivos | `test_umbral_respeta_el_tope_de_falsos_positivos` y el caso con empates (modelo constante) | En verde |
+| Reproducibilidad | Mismos datos y semilla → mismas predicciones (árbol, boosting, logística) y mismas reglas | En verde |
+| Que el modo de muestra corra | `python run_pipeline.py --sample` desde la carpeta `pipeline/` | Corre |
+| Que las cifras del texto correspondan a las tablas | Cada cifra de `modelado.qmd` se cotejó contra `resultados/*.md` y `clasif_metricas.json` | Ver errores corregidos abajo |
+
+**Errores que encontramos al revisar la salida y se corrigieron**
+
+- La primera corrida de reglas usaba los cinco tipos de transacción: las reglas de mayor lift eran
+  obviedades sobre `DEBIT` y solo salía una regla hacia fraude. Se restringió el universo a
+  `TRANSFER` y `CASH_OUT` (donde está todo el fraude) y se bajó el soporte mínimo.
+- La reducción de E2 descarta todas las variables de PaySim en la muestra chica del repo (muy pocos
+  fraudes para la chi-cuadrada), así que el modo de muestra se quedaba sin variables. El modelado
+  toma ahora las variables de las tablas limpias, con la lista fija que E2 eligió con los datos
+  completos.
+- Reglas como "supera el máximo previo → |z| > 3" salían con lift alto pero solo repiten cómo se
+  construyen los ítems; se agregaron a la lista de triviales.
+
+## Uso 2. Stakeholder simulado en el checkpoint
+
+| Campo | Detalle |
+|---|---|
+| Herramienta | Claude Opus 5.5 (Claude Code) |
+| Fecha | 22 de diciembre de 2026 |
+| Tarea | Actuar como el stakeholder de E0 (analista de prevención de fraude, perfil compuesto) frente a los resultados preliminares |
+| Rol de la IA | Reaccionar a las figuras con preguntas y objeciones desde ese perfil |
+| Rol del equipo | Pedir la simulación, decidir qué ajustes aplicar y revisar la bitácora |
+
+**Prompt (reconstruido)**
+
+> Tú eres el stakeholder (respuesta a la pregunta de quién haría el checkpoint).
+
+La reacción está marcada como **simulada** en [stakeholder.qmd](stakeholder.qmd). La consigna pide
+que, si no hay otro equipo, la simulación la haga un integrante; nosotros la hicimos con IA, igual
+que la entrevista de E0, y lo declaramos.

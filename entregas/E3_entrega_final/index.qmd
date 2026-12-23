@@ -1,0 +1,33 @@
+---
+title: "E3 · Modelado, evaluación y checkpoint"
+subtitle: "Modeling, Evaluation and Stakeholder Checkpoint — Detección de fraude en transacciones fintech"
+---
+
+## Qué cubre el checkpoint
+
+E3 cierra el ciclo CRISP-DM (modelado, evaluación y despliegue). Este es el **checkpoint
+intermedio**: reglas de asociación, clasificadores comparados contra líneas base y la bitácora con el
+stakeholder. El dashboard, la evaluación completa contra E0, el sitio final y el pitch van en la
+entrega final.
+
+## Resultados principales
+
+| | |
+|---|---|
+| Reglas de asociación | 91 reglas tras filtrar (de 6,061); 11 llevan a fraude y se sostienen en el periodo de prueba |
+| Regla más útil | Destino sin historial + madrugada + monto alto → fraude: confianza 0.95 en entrenamiento y 0.98 en prueba |
+| Modelo elegido | Gradient boosting: en validación detecta 0.855 ± 0.051 del monto defraudado con ≤ 0.5 % de legítimas marcadas (regla de monto: 0.568) |
+| En prueba | 91.4 % del monto defraudado en confianza alta (meta E0: ≥ 70 %), 0.53 % de legítimas marcadas (meta: < 0.5 %), 3.8 % a revisión (meta: ≤ 3 %) |
+| Checkpoint | Stakeholder simulado por IA; 1 ajuste (cómo se fija el umbral) con antes y después |
+| Pruebas | 17 pruebas automáticas en `pipeline/tests/` (fuga, grano, semilla, rangos), en verde |
+
+## Páginas
+
+| # | Entregable | Página |
+|---|---|---|
+| 1 | Reglas de asociación y clasificación | [modelado.qmd](modelado.qmd) |
+| 2 | Checkpoint con el stakeholder | [stakeholder.qmd](stakeholder.qmd) |
+| 3 | Uso de IA | [uso_ia.qmd](uso_ia.qmd) |
+
+El código está en [`pipeline/src/reglas.py`](https://github.com/Data-mining-gg/proyecto/blob/main/pipeline/src/reglas.py)
+y [`pipeline/src/clasificacion.py`](https://github.com/Data-mining-gg/proyecto/blob/main/pipeline/src/clasificacion.py).

@@ -1,0 +1,8 @@
+soporte_min,confianza_min,itemsets_frecuentes,reglas,reglas_tras_filtro,reglas_hacia_fraude,elegida
+0.01,0.5,1021,1533,18,0,False
+0.01,0.1,1021,3282,38,0,False
+0.001,0.1,1473,4460,47,0,False
+0.001,0.02,1473,4966,47,0,False
+0.0001,0.1,1889,5368,87,7,False
+0.0001,0.02,1889,6061,91,11,True
+0.0001,0.01,1889,6169,96,13,False

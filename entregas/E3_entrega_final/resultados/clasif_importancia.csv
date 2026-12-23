@@ -1,0 +1,10 @@
+variable,nombre,caida_pr_auc_media,caida_pr_auc_de
+codigo_tipo,Tipo de transacción,0.41247102713389683,0.013146425871533834
+hora_del_dia,Hora del día,0.3076011759409961,0.009646495099014874
+log_monto,Monto (log),0.28072682901170537,0.0034662955709594077
+horas_desde_previa,Horas desde la transacción previa del destino,0.13069681298491967,0.011029947489282857
+z_monto,Desviación del monto vs. historial del destino,0.10180929356565338,0.009704905183466114
+n_previas,Transacciones previas del destino,0.08494676935302713,0.008598169669792197
+supera_max_historico,Supera el máximo previo del destino,0.015248897223254875,0.005504777495136237
+monto_en_tope,Monto en el tope del simulador,0.0,0.0
+sin_historial,Destino sin historial,0.0,0.0
