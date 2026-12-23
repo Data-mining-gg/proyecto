@@ -1,0 +1,7 @@
+conjunto,transacciones,fraudes,tasa_fraude,dia_inicio,dia_fin,hora_abs_inicio,hora_abs_fin
+entrenamiento,510196,403,0.0007898925118973885,1,15,0,354
+prueba,124950,432,0.0034573829531812724,15,31,355,741
+"validación fold 1 (entrena con 102,040 anteriores)",102039,160,0.001568027910896814,2,8,47,180
+"validación fold 2 (entrena con 204,079 anteriores)",102039,56,0.0005488097688138849,8,10,180,234
+"validación fold 3 (entrena con 306,118 anteriores)",102039,82,0.0008036143043346172,10,13,234,300
+"validación fold 4 (entrena con 408,157 anteriores)",102039,55,0.0005390095943707798,13,15,300,354

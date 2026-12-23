@@ -1,4 +1,4 @@
-"""Pipeline E2: de staging al DW poblado."""
+"""Pipeline del proyecto: de staging al DW poblado (E2) y modelado (E3)."""
 from __future__ import annotations
 
 import os
@@ -18,7 +18,8 @@ import numpy as np
 from src import backend as be_mod
 from src.comun import RAIZ, Contexto, cargar_config, guardar_registro_pasos
 
-PASOS = ["ingesta", "eda", "calidad", "limpieza", "reduccion", "muestreo", "verificacion", "carga"]
+PASOS = ["ingesta", "eda", "calidad", "limpieza", "reduccion", "muestreo", "verificacion", "carga",
+         "reglas", "clasificacion"]
 
 
 def main() -> int:
@@ -26,8 +27,11 @@ def main() -> int:
     ap.add_argument("--config", default=str(RAIZ / "config.yaml"))
     ap.add_argument("--backend", choices=["local", "bigquery"])
     ap.add_argument("--perfil", choices=["completo", "muestra"], default="completo")
+    ap.add_argument("--sample", action="store_true", help="atajo de --perfil muestra --backend local")
     ap.add_argument("--pasos", nargs="+", choices=PASOS, default=PASOS)
     args = ap.parse_args()
+    if args.sample:
+        args.perfil, args.backend = "muestra", "local"
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     cfg = cargar_config(args.config)

@@ -1,0 +1,16 @@
+{
+  "tipos": [
+    "TRANSFER",
+    "CASH_OUT"
+  ],
+  "fraudes_otros_tipos": 0,
+  "fraudes_entrenamiento": 403,
+  "transacciones_entrenamiento": 223728,
+  "transacciones_prueba": 53240,
+  "items_distintos": 20,
+  "items_por_transaccion": 6.61565382965029,
+  "tasa_fraude_entrenamiento": 0.0018012944289494386,
+  "reglas_elegida": 6061,
+  "reglas_tras_filtro": 91,
+  "reglas_hacia_fraude": 11
+}

@@ -131,3 +131,49 @@ tipos:
     S: [SERVICIO, web]
   ULB:
     TARJETA: [PAGO_TARJETA, tarjeta]
+
+# ---------------------------------------------------------------- E3 · modelado
+# Solo PaySim: es donde se fijó el criterio de éxito de E0 (recall por monto, falsos positivos,
+# prueba en un periodo posterior). Se usa la misma partición temporal de E2.
+modelado:
+  resultados: ../entregas/E3_entrega_final/resultados
+  img: ../entregas/E3_entrega_final/img
+
+  reglas:
+    # universo: solo los tipos donde PaySim tiene fraude (en los otros 3 tipos hay 0 fraudes);
+    # con todos los tipos las reglas de mayor lift eran obviedades sobre DEBIT
+    tipos: [TRANSFER, CASH_OUT]
+    max_items: 4                    # antecedente de hasta 3 ítems + consecuente
+    # (soporte mínimo, confianza mínima) que se prueban; se registran cuántas reglas da cada una
+    combinaciones:
+      - [0.01, 0.50]
+      - [0.01, 0.10]
+      - [0.001, 0.10]
+      - [0.001, 0.02]
+      - [0.0001, 0.10]
+      - [0.0001, 0.02]
+      - [0.0001, 0.01]
+    elegida: [0.0001, 0.02]         # la justificación está en modelado.qmd
+    lift_min: 1.5                   # por debajo se considera relación débil
+    mejora_min: 0.10                # una regla debe subir 10 % la confianza de todas sus versiones más cortas
+    top: 10
+
+  clasificacion:
+    folds: 4                        # validación temporal dentro de entrenamiento (ventana creciente)
+    fpr_max: 0.005                  # criterio de E0: < 0.5 % de legítimas en confianza alta
+    revision_max: 0.03              # criterio de E0: <= 3 % del volumen a revisión humana
+    meta_recall_monto: 0.70         # criterio de E0
+    costo_fn: 4.59                  # un fraude no detectado cuesta 4.59 veces su monto (bitácora E0, P6)
+    # cómo se fija el umbral (ver diagnóstico en modelado.qmd):
+    #   oof      -> versión preliminar: folds de validación juntos y modelo reentrenado con todo
+    #   reciente -> ajuste del checkpoint: bloque de validación más reciente, mismo modelo que se usa
+    umbral: reciente                # ajuste del checkpoint (stakeholder.qmd)
+    modelos:
+      logistica:
+        C: [0.01, 0.1, 1.0]
+      arbol:
+        max_depth: [4, 6, 8]
+        min_samples_leaf: [50, 200]
+      boosting:
+        learning_rate: [0.05, 0.1]
+        max_leaf_nodes: [15, 31]

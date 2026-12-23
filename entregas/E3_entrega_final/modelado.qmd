@@ -1,0 +1,310 @@
+---
+title: "Modelado: reglas de asociación y clasificación"
+subtitle: "E3 · Parte A"
+---
+
+Todo lo de esta página lo generan los pasos `reglas` y `clasificacion` del
+[pipeline](https://github.com/Data-mining-gg/proyecto/tree/main/pipeline)
+(`pipeline/src/reglas.py` y `pipeline/src/clasificacion.py`). Las tablas están en `resultados/` y las
+figuras en `img/`; las cifras del texto están copiadas de esas tablas. Se regeneran con:
+
+```bash
+cd pipeline
+python run_pipeline.py --pasos reglas clasificacion      # datos completos, ~5 min
+python run_pipeline.py --sample                          # todo el pipeline con la muestra del repo
+```
+
+Trabajamos solo con **PaySim**: es donde fijamos el [criterio de éxito de
+E0](../E0_comprension_negocio/criterio_exito.qmd) (recall por monto, falsos positivos, prueba en un
+periodo posterior) y donde existe el perfil histórico por cuenta destino que construimos en E2.
+IEEE-CIS queda para la validación cruzada de la entrega final.
+
+## Reglas de asociación
+
+### Transacción e ítem
+
+- **Transacción:** una transacción de PaySim de tipo `TRANSFER` o `CASH_OUT` (el mismo grano del
+  DW). Nos quedamos con esos dos tipos porque **todo** el fraude de PaySim está ahí: en `CASH_IN`,
+  `DEBIT` y `PAYMENT` hay 0 fraudes. En una primera corrida con los cinco tipos, las reglas de mayor
+  lift eran obviedades del simulador ("monto bajo de noche → `DEBIT`") que no cambian ninguna
+  decisión.
+- **Ítem:** un atributo discretizado de la transacción. Son 7 atributos y 20 ítems distintos:
+
+| Atributo | Ítems | De dónde sale el corte |
+|---|---|---|
+| Tipo | `TRANSFER`, `CASH_OUT` | Dimensión de tipo del DW |
+| Monto | Q1 a Q5 | Quintiles de entrenamiento, los mismos 5 cortes que usó la reducción de E2 |
+| Franja horaria | madrugada (0-5 h), mañana, tarde, noche | Umbral de dominio: las reglas de "hora inusual" del stakeholder |
+| Historial del destino | sin historial / con historial | Perfil SCD2 de E2 (H1) |
+| Monto contra el máximo previo del destino | supera / no supera | Perfil de E2; solo existe si el destino tiene historial |
+| Desviación del monto (z) | \|z\| ≤ 1, 1 < \|z\| ≤ 3, \|z\| > 3 | Umbrales usuales de z; solo existe con 2 o más transacciones previas |
+| Fraude | sí / no | Etiqueta |
+
+- **Por qué sirve para E0:** P1 pregunta qué transacciones se salen del patrón **de su cuenta**. Al
+  meter como ítems el historial del destino y la desviación contra ese historial, una regla como
+  "destino sin historial y madrugada → fraude" es una respuesta directa, legible por un analista y
+  convertible en regla operativa.
+- **Datos:** minamos solo con el periodo de **entrenamiento** (223,728 transacciones, 403 fraudes, el
+  0.18 %) y medimos las reglas hacia fraude en el periodo de **prueba** (53,240 transacciones) para
+  ver si se sostienen. Cada transacción tiene en promedio 6.6 ítems.
+- **Qué la limita:** PaySim es simulado y el fraude se genera con un patrón fijo, así que las reglas
+  describen cómo el simulador produce fraude más que a un defraudador real. Además, con 403 fraudes
+  en entrenamiento, una regla hacia fraude con soporte 0.0001 se apoya en apenas ~22 transacciones.
+
+### Sensibilidad a soporte y confianza
+
+Usamos FP-Growth (`mlxtend`) con antecedentes de hasta 3 ítems y consecuente de un solo ítem.
+"Tras filtro" son las reglas que quedan después de quitar triviales, débiles y redundantes (ver
+abajo).
+
+{{< include resultados/reglas_sensibilidad.md >}}
+
+: Tabla 1. Combinaciones de soporte y confianza mínimos → número de reglas {.striped}
+
+**Umbral elegido: soporte ≥ 0.0001 y confianza ≥ 0.02.**
+
+- **Soporte.** El fraude es el 0.18 % de las transacciones, así que cualquier regla hacia fraude
+  tiene soporte menor a 0.0018. Con soporte 0.01 o 0.001 no sale **ninguna** regla hacia fraude
+  (Tabla 1): esos umbrales son ciegos a la clase que nos importa. Con 0.0001 una regla necesita al
+  menos ~22 transacciones, lo mínimo que consideramos para no leer ruido.
+- **Confianza.** 0.02 es 11 veces la tasa base de fraude: una alerta con esa confianza ya es mucho
+  mejor que revisar al azar. Bajar a 0.01 solo agrega 2 reglas hacia fraude; subir a 0.10 pierde 4 reglas hacia fraude, entre ellas "destino sin historial y `TRANSFER` →
+  fraude", que es el hallazgo H1 de E2.
+
+### Filtro de reglas triviales y redundantes
+
+De 6,061 reglas quedan 91 (`filtrar` en `reglas.py`):
+
+1. **Triviales:** reglas que solo repiten cómo construimos los ítems, por ejemplo "|z| > 3 → destino
+   con historial" (sin historial no hay z) o "supera el máximo previo → |z| > 3".
+2. **Débiles:** lift < 1.5.
+3. **Redundantes:** una regla se queda solo si su confianza es al menos 10 % mayor que la de **todas**
+   sus versiones con antecedente más corto (incluido el antecedente vacío, que es la tasa base). Si
+   "madrugada y `TRANSFER` → fraude" no mejora a "madrugada → fraude", sobra.
+
+Después se ordenan por lift.
+
+{{< include resultados/reglas_top.md >}}
+
+: Tabla 2. Las 10 reglas principales (periodo de entrenamiento) {.striped}
+
+![Figura 1. Las 91 reglas filtradas. Las reglas hacia fraude (rombos) tienen soporte bajo pero lift muy alto](img/fig_e3_01_reglas_dispersion.png)
+
+### ¿Se sostienen en el periodo de prueba?
+
+{{< include resultados/reglas_fraude_prueba.md >}}
+
+: Tabla 3. Reglas hacia fraude medidas en el periodo de prueba (días 15-31) {.striped}
+
+Las 10 reglas hacia fraude siguen teniendo lift de 18 a 120 en prueba. La confianza **sube** en
+prueba porque ahí la tasa de fraude es mayor (H3 de E2: el fraude se mantiene constante mientras el
+volumen legítimo cae), y por lo mismo el lift baja: la regla sigue separando, pero contra una base
+más alta.
+
+### Tres reglas para el negocio
+
+**Regla 1. Destino sin historial + madrugada + monto en el quintil más alto → fraude**
+(confianza 0.95 en entrenamiento y 0.98 en prueba; lift 525).
+
+- **Lectura:** casi todas las transferencias o retiros grandes (≥ 351,963) que se hacen de 0 a 5 h
+  hacia una cuenta que nunca había recibido dinero fueron fraude.
+- **A quién le sirve:** al equipo de prevención de fraude (dueño de las reglas automáticas).
+- **Acción:** para el equipo de prevención, esto significa que esta combinación es casi
+  inequívoca; recomendamos **bloquear automáticamente** y pedir verificación al titular, y lo
+  monitorearíamos con el **% de esos bloqueos que el cliente confirma como fraude** (debería seguir
+  arriba de 90 %).
+
+**Regla 2. Destino sin historial + `TRANSFER` → fraude** (confianza 0.04 en entrenamiento y 0.15
+en prueba; lift 23 y 19; 1,385 casos en prueba).
+
+- **Lectura:** una transferencia a una cuenta nueva tiene unas 20 veces más probabilidad de ser
+  fraude que el promedio. Es el hallazgo H1 de E2 convertido en regla.
+- **A quién le sirve:** a los analistas de revisión humana y al área de producto.
+- **Acción:** para los analistas, esto significa que no conviene bloquear (la mayoría sigue siendo
+  legítima) pero sí **mandar a revisión humana** o pedir una confirmación extra en la app cuando el
+  destino es nuevo; lo monitorearíamos con el **volumen diario que entra a revisión** (no debe
+  pasar del 3 % de las transacciones, criterio de E0) y la tasa de fraude dentro de esa cola.
+
+**Regla 3. Madrugada → fraude** (confianza 0.14 en entrenamiento y 0.30 en prueba; lift 76 y 37).
+
+- **Lectura:** entre las 0 y las 5 h, una de cada 7 transferencias o retiros fue fraude en
+  entrenamiento (y casi una de cada 3 en prueba). La regla inversa también aparece: el 25 % del
+  fraude ocurre en esa franja, aunque ahí hay muy poco movimiento legítimo.
+- **A quién le sirve:** a operación (turnos del equipo de revisión).
+- **Acción:** para operación, esto significa que la madrugada concentra riesgo con poco volumen;
+  recomendamos **bajar el umbral de alerta en esa franja y tener cobertura de revisión** en ese
+  horario, y lo monitorearíamos con la **tasa de fraude por franja horaria** cada semana.
+
+Las tres reglas comparten un límite: en PaySim el fraude se genera a la misma tasa todo el día
+mientras la actividad legítima cae de noche, por eso la madrugada destaca tanto. En una fintech real
+habría que confirmar el patrón antes de bloquear por horario.
+
+## Clasificación
+
+### Variable objetivo y balance de clases
+
+- **Objetivo:** `es_fraude` (la etiqueta `isFraud` de PaySim), 1 si la transacción fue fraude. No hay
+  que discretizar nada. Se liga a **P1** (¿qué transacciones son anómalas y con qué confianza?) y al
+  criterio de éxito de E0, que se mide sobre esta etiqueta.
+- **Universo:** las 635,146 transacciones de la muestra de staging, de los cinco tipos. A diferencia
+  de las reglas, aquí dejamos todos los tipos: el modelo tiene que aprender por sí mismo que
+  `PAYMENT` o `CASH_IN` no son riesgosos, y el criterio de falsos positivos se mide sobre **todas**
+  las transacciones legítimas.
+- **Balance:** muy desbalanceado: 0.08 % de fraude en entrenamiento y 0.35 % en prueba (Fig. 2). No
+  sobremuestreamos (decisión de E2: para medir el 0.5 % de falsos positivos hace falta la proporción
+  real); en su lugar, los modelos usan pesos de clase balanceados.
+
+![Figura 2. Distribución de clases por periodo (escala log)](img/fig_e3_02_clases.png)
+
+### Partición
+
+{{< include resultados/clasif_particion.md >}}
+
+: Tabla 4. Conjuntos de entrenamiento, validación y prueba {.striped}
+
+- **Prueba:** la partición temporal de E2, sin cambios: el 20 % más reciente de las transacciones
+  (horas 355 a 741, días 15 a 31). No se usa para elegir nada.
+- **Validación:** dentro de entrenamiento, 4 bloques consecutivos con ventana creciente
+  (`TimeSeriesSplit`): cada bloque se valida con un modelo entrenado **solo con lo anterior**. Así
+  cada métrica de la Tabla 5 tiene media ± desviación estándar entre 4 bloques.
+
+**Por qué no hay fuga de información:**
+
+1. **Tiempo:** todo lo de entrenamiento ocurre antes que lo de prueba, y cada bloque de validación
+   después de su entrenamiento (`assert` en el código y prueba
+   `test_folds_de_validacion_miran_solo_al_pasado`).
+2. **Variables:** el perfil del destino (`n_previas`, `z_monto`, horas desde la previa...) usa solo
+   transacciones **anteriores** de esa cuenta, y nunca la etiqueta (prueba
+   `test_perfil_historico_no_ve_el_futuro`). Los saldos, que filtran la etiqueta (E2), no entran.
+3. **Preparación:** la imputación, la estandarización y el one-hot están dentro de un `Pipeline` de
+   scikit-learn, así que se ajustan con el entrenamiento de cada bloque. Las transformaciones que se
+   hacen antes (`log` del monto, compresión de z) no tienen parámetros.
+4. **Cuentas:** el 52 % de las transacciones de prueba va a un destino que ya aparecía en
+   entrenamiento. No es fuga: el identificador de la cuenta no es variable del modelo, y usar el
+   historial anterior de una cuenta es justo lo que haría el sistema en operación. Lo que E0 pedía
+   ("sin mezclar cuentas") se cumple en el sentido de que ningún dato **futuro** de una cuenta se
+   usa para calificar su pasado.
+
+### Modelos y búsqueda acotada
+
+| Modelo | Qué es | Hiperparámetros probados |
+|---|---|---|
+| Línea base trivial | Siempre "no fraude" (`DummyClassifier`) | — |
+| Línea base: regla actual | La regla que ya trae PaySim (`isFlaggedFraud`: `TRANSFER` > 200,000) | — |
+| Línea base: regla de monto | "Lo más grande primero" en `TRANSFER` y `CASH_OUT`, con el mismo criterio de umbral | — |
+| Regresión logística | Lineal, con pesos de clase | C ∈ {0.01, 0.1, 1} |
+| Árbol CART | Un solo árbol, con pesos de clase | profundidad ∈ {4, 6, 8} × hoja mínima ∈ {50, 200} |
+| Gradient boosting | `HistGradientBoostingClassifier`, 200 árboles | tasa ∈ {0.05, 0.1} × hojas ∈ {15, 31} |
+
+Las 9 variables son: tipo, monto (log), hora del día, monto en el tope del simulador y el perfil del
+destino (transacciones previas, horas desde la previa, desviación z, supera el máximo previo, sin
+historial). La búsqueda completa está en `resultados/clasif_busqueda.md`. De cada familia se queda
+la combinación con mejor métrica principal en validación.
+
+{{< include resultados/clasif_comparacion.md >}}
+
+: Tabla 5. Validación (media ± desviación estándar en 4 bloques). `recall_monto`: fracción del monto defraudado detectada marcando a lo más 0.5 % de las legítimas; precisión, recall y F1 en ese mismo punto {.striped}
+
+- El **gradient boosting** gana en la métrica principal (0.855 ± 0.051) y en PR-AUC (0.266).
+- La **regresión logística** queda por **debajo de la regla de monto** en la métrica principal (0.29
+  contra 0.57), aunque su ROC-AUC sea alto (0.92). Tiene sentido: el riesgo depende de
+  combinaciones (monto alto **y** tipo `TRANSFER` **y** madrugada) que un modelo lineal no
+  representa. El ROC-AUC engaña con este desbalance; por eso no lo usamos para elegir.
+- La **regla actual** de PaySim prácticamente no detecta nada (marca una sola transacción en todo el
+  periodo).
+- La desviación estándar es grande en casi todo: cada bloque tiene entre 55 y 160 fraudes.
+
+### Métrica principal y umbral
+
+**¿Qué es peor, un falso positivo o un falso negativo?** Según el stakeholder de E0, un fraude no
+detectado cuesta **4.59 veces su monto**; un falso positivo no cuesta dinero directo pero sí clientes.
+Por eso:
+
+- **Métrica principal: recall ponderado por monto** (qué fracción del dinero defraudado detectamos),
+  no por conteo: perder un fraude de 5 millones no es lo mismo que perder uno de 500.
+- **Restricción:** a lo más **0.5 % de las legítimas** en el nivel de confianza alta (bloqueo
+  automático), que es el tope del criterio de éxito. El umbral es el **más bajo** que respeta esa
+  restricción: bajarlo más detecta más dinero pero rompe el tope.
+- **Nivel medio (revisión humana):** un segundo umbral, más bajo, de modo que entre los dos quede a lo
+  más el **3 % del volumen** (capacidad de los analistas, E0).
+
+{{< include resultados/clasif_umbral.md >}}
+
+: Tabla 6. Efecto de mover el umbral (validación, modelo elegido). La última columna es el monto fraudulento que se escapa × 4.59 {.striped}
+
+![Figura 3. Detectar más dinero exige marcar más legítimas; el tope de 0.5 % de E0 deja la detección en ~0.67 del monto en validación](img/fig_e3_03_umbral.png)
+
+Pasar del tope de 0.5 % a 1 % subiría la detección en validación de 0.67 a 0.84 del monto, pero
+duplicaría las legítimas marcadas (de 2,036 a 4,077). Mantenemos 0.5 % porque es el compromiso con el
+negocio de E0; si el stakeholder aceptara más fricción, la Tabla 6 dice cuánto se gana.
+
+**Cómo se fija el umbral (ajustado en el checkpoint).** La primera versión juntaba los 4 bloques de
+validación y luego reentrenaba el modelo con todo entrenamiento. Al revisar con el stakeholder vimos
+que esa versión no respetaba la capacidad de revisión, y una prueba **solo con validación** (usar el
+último bloque como "futuro") lo confirmó: 0.8 % de legítimas marcadas y 6.1 % del volumen a revisión.
+Ahora el umbral se fija en el **bloque de validación más reciente** con **el mismo modelo** que se
+usa después (entrenado con los días anteriores a ese bloque). El detalle, con antes y después, está
+en [stakeholder.qmd](stakeholder.qmd#ajuste-1).
+
+### Modelo final en prueba
+
+Gradient boosting (tasa 0.05, 15 hojas), umbral alto 0.949 y umbral medio 0.468. Se evaluó una vez en
+prueba:
+
+{{< include resultados/clasif_prueba.md >}}
+
+: Tabla 7. Prueba (días 15-31). Las reglas usan su umbral de validación con el mismo tope de 0.5 % {.striped}
+
+::: {layout-ncol=2}
+![Figura 4. Matriz de confusión en prueba (nivel alto)](img/fig_e3_04_confusion.png)
+
+![Figura 5. Curvas PR y ROC en prueba, contra la regla de monto](img/fig_e3_05_pr_roc.png)
+:::
+
+- Detecta el **91.4 % del monto defraudado** en el nivel alto, contra 72 % de la regla de monto con
+  el mismo nivel de falsos positivos y 0 % de la regla actual.
+- Marca 0.53 % de las legítimas (656 de 124,518): un poco por encima del tope de 0.5 %.
+- De lo que bloquea, 28.5 % es fraude: por cada fraude bloqueado se bloquean ~2.5 clientes legítimos.
+- En conteo detecta 6 de cada 10 fraudes: los que se le escapan son sobre todo los de monto chico
+  (por eso el recall por monto es mucho mayor).
+
+### Qué variables pesan
+
+![Figura 6. Importancia por permutación en prueba](img/fig_e3_06_importancia.png)
+
+{{< include resultados/clasif_importancia.md >}}
+
+: Tabla 8. Caída del PR-AUC en prueba al revolver cada variable (5 repeticiones) {.striped}
+
+Coincide con el EDA y con las reglas:
+
+- **Tipo** es lo que más pesa: todo el fraude está en `TRANSFER` y `CASH_OUT` (E2).
+- **Hora** es la segunda: es la "madrugada" de las reglas (en PaySim el fraude no baja de noche y lo
+  legítimo sí).
+- **Monto:** el 10 % de transferencias más grandes concentra el 95 % del monto defraudado (E2).
+- **Historial del destino:** horas desde la previa, desviación z y número de previas suman entre 0.08
+  y 0.13 cada una. "Destino sin historial" sale en 0 no porque no importe, sino porque el modelo ya
+  la tiene en "transacciones previas = 0": al revolver solo una de las dos, la otra la sustituye.
+- Coherencia con H6 de E2: allá z_monto no separaba en IEEE-CIS; en PaySim sí aporta, pero menos que
+  tipo, hora y monto.
+
+### Ficha del modelo
+
+| Campo | Detalle |
+|---|---|
+| Objetivo | Calificar cada transacción con un score de riesgo de fraude y asignarle un nivel: alta (bloquear), media (revisión humana) o baja (dejar pasar) |
+| Datos y periodo | PaySim, muestra de staging de E1 (1 de cada 10 cuentas): 635,146 transacciones de 31 días simulados de dinero móvil |
+| Partición | Temporal: entrenamiento días 1-15 (510,196; 403 fraudes), prueba días 15-31 (124,950; 432 fraudes). Validación con 4 bloques de ventana creciente |
+| Modelo | `HistGradientBoostingClassifier` (tasa 0.05, 15 hojas, 200 árboles, pesos de clase balanceados, semilla 2027), entrenado con los días anteriores al último bloque de validación |
+| Umbrales | Alta ≥ 0.949 (≤ 0.5 % de legítimas en validación); media ≥ 0.468 (≤ 3 % del volumen) |
+| Métricas en prueba | Recall por monto 0.914 · FPR 0.53 % · precisión 0.285 · recall 0.604 · F1 0.387 · PR-AUC 0.496 · ROC-AUC 0.972 · revisión humana 3.8 % del volumen |
+| Variables principales | Tipo, hora, monto, horas desde la transacción previa del destino, desviación del monto contra el historial del destino |
+| Limitaciones | Datos simulados (el patrón de fraude es el del simulador); el score **no está calibrado** (0.95 no significa 95 % de probabilidad; Brier 0.034); solo 31 días, así que no sabemos cómo se degrada con meses de cambio; los umbrales se mueven con la tasa de fraude del periodo |
+| Usos no recomendados | Bloquear transacciones reales sin una validación con datos de la fintech; usar el score como probabilidad; aplicarlo a tipos de transacción o canales que no estén en PaySim; decidir sobre una persona por su horario sin revisión humana |
+
+**Interpretación accionable.** Para el equipo de prevención de fraude, esto significa que un modelo
+que mira tipo, hora, monto y el historial del destino detecta, con el mismo nivel de molestia a
+clientes, el 91 % del dinero defraudado contra 72 % de una regla de monto y casi nada de la regla
+actual; recomendamos usarlo para el **bloqueo automático en el nivel alto** y mandar el
+nivel medio a revisión, y lo monitorearíamos con el **% del monto defraudado bloqueado por semana** y
+el **% de legítimas bloqueadas** (que no pase de 0.5 %).

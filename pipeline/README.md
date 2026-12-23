@@ -1,4 +1,4 @@
-# Pipeline E2 · de staging al DW poblado
+# Pipeline · de staging al DW poblado (E2) y modelado (E3)
 
 Un solo punto de entrada (`run_pipeline.py`) con pasos separados y nombrados:
 
@@ -12,6 +12,12 @@ Un solo punto de entrada (`run_pipeline.py`) con pasos separados y nombrados:
 | 6 | `muestreo` | `src/muestreo.py` | Verifica que la muestra de staging represente a la población |
 | 7 | `verificacion` | `src/verificacion.py` | Compara las medidas clave antes y después de preparar |
 | 8 | `carga` | `src/carga.py` | Crea el esquema estrella (CREATE OR REPLACE), lo puebla, valida y ejecuta las vistas del mart |
+| 9 | `reglas` | `src/reglas.py` | E3 · A1: tabla transaccional de PaySim, FP-Growth con varias combinaciones de soporte y confianza, filtro de reglas y validación en prueba |
+| 10 | `clasificacion` | `src/clasificacion.py` | E3 · A2: líneas base y 3 familias de modelos con validación temporal, umbral por costo del error, evaluación única en prueba, importancia y métricas por grupo |
+
+Los pasos 9 y 10 leen las tablas limpias de `salidas/<perfil>/` (pasos 1 a 4) y escriben en
+`../entregas/E3_entrega_final/resultados/` e `img/` (perfil completo). Las métricas quedan en
+`resultados/clasif_metricas.json`, sin copiar nada a mano.
 
 Los parámetros (semilla, umbrales, nombres de datasets, rutas) están en `config.yaml`. El SQL está
 en `../sql/` (versión 2 del de E1), en dialecto BigQuery; en local se traduce a DuckDB con
@@ -33,10 +39,10 @@ pip install -r requirements.txt
 Usa la muestra chica que sí está en el repo (`data/sample/`) y un DW local en DuckDB:
 
 ```bash
-python run_pipeline.py --backend local --perfil muestra
+python run_pipeline.py --sample          # igual a: --backend local --perfil muestra
 ```
 
-Tarda alrededor de 1 minuto. Las tablas y figuras quedan en `salidas/muestra/` (no se suben al repo)
+Corre los 10 pasos en menos de 1 minuto (34 s el 22 de diciembre de 2026). Las tablas y figuras quedan en `salidas/muestra/` (no se suben al repo)
 y no sobrescribe lo que publica el sitio.
 
 ## Ejecución completa
@@ -81,6 +87,13 @@ lento en local es la correlación de Spearman de IEEE-CIS (unos 2 minutos); en B
 `dim_cuenta` y `hechos_transaccion` (~1 millón de filas cada una).
 
 En local DuckDB usa como máximo 4 hilos y 4 GB (`local.hilos` y `local.memoria` en `config.yaml`).
+
+## Pruebas
+
+```bash
+python run_pipeline.py --sample     # las pruebas leen las salidas del modo de muestra
+python -m pytest                    # 17 pruebas: fuga, grano único, semilla y rangos
+```
 
 ## Correr solo algunos pasos
 

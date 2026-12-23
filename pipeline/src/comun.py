@@ -6,7 +6,7 @@ import json
 import logging
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +24,11 @@ class Contexto:
     perfil: str
     backend: str
     registro_pasos: list = field(default_factory=list)
+    seccion: str = "salidas"   # sección del config con las rutas del sitio (E2: salidas, E3: modelado)
+
+    def para(self, seccion: str) -> "Contexto":
+        """Mismo contexto (y mismo registro de pasos) pero escribiendo en las carpetas de otra entrega."""
+        return replace(self, seccion=seccion)
 
     # rutas -----------------------------------------------------------------
     def ruta(self, rel: str) -> Path:
@@ -38,17 +43,20 @@ class Contexto:
     @property
     def resultados(self) -> Path:
         # solo el perfil completo escribe en las páginas del sitio
-        base = self.ruta(self.cfg["salidas"]["resultados"])
-        p = base if self.perfil == "completo" else self.salidas / "resultados"
+        base = self.ruta(self.cfg[self.seccion]["resultados"])
+        p = base if self.perfil == "completo" else self.salidas / self._sub("resultados")
         p.mkdir(parents=True, exist_ok=True)
         return p
 
     @property
     def img(self) -> Path:
-        base = self.ruta(self.cfg["salidas"]["img"])
-        p = base if self.perfil == "completo" else self.salidas / "img"
+        base = self.ruta(self.cfg[self.seccion]["img"])
+        p = base if self.perfil == "completo" else self.salidas / self._sub("img")
         p.mkdir(parents=True, exist_ok=True)
         return p
+
+    def _sub(self, nombre: str) -> str:
+        return nombre if self.seccion == "salidas" else f"{nombre}_{self.seccion}"
 
     @property
     def staging(self) -> dict:
@@ -92,7 +100,12 @@ def guardar_registro_pasos(ctx: Contexto) -> None:
     nombres = {p["paso"] for p in ctx.registro_pasos}
     combinados = [p for p in previos if p["paso"] not in nombres] + ctx.registro_pasos
     ruta.write_text(json.dumps(combinados, indent=2, ensure_ascii=False, default=str))
-    escribir_md(ctx, "registro_pasos", pd.DataFrame(combinados))
+    # cada entrega publica solo sus pasos: E2 (sección salidas) y E3 (sección modelado)
+    e3 = {"reglas", "clasificacion"}
+    for c, filtro in ((ctx.para("salidas"), lambda p: p["paso"] not in e3), (ctx.para("modelado"), lambda p: p["paso"] in e3)):
+        filas = [p for p in combinados if filtro(p)]
+        if filas:
+            escribir_md(c, "registro_pasos", pd.DataFrame(filas))
 
 
 # formato -------------------------------------------------------------------
