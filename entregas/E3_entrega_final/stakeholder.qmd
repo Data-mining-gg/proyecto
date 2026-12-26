@@ -1,0 +1,115 @@
+---
+title: "Checkpoint con el stakeholder"
+subtitle: "E3 · Parte B2"
+---
+
+::: {.callout-warning}
+## Reacción simulada
+
+No hubo asignación cruzada con otro equipo a tiempo. El stakeholder lo representó **una IA (Claude
+Opus 5.5)** con el mismo perfil de E0, igual que la [entrevista de
+E0](../E0_comprension_negocio/bitacora.qmd). La consigna pide que, en ese caso, lo simule un
+integrante; lo declaramos aquí y en [uso de IA](uso_ia.qmd). Las preguntas y objeciones de abajo son
+un **resumen fiel** de esa simulación, no de una persona real.
+:::
+
+## Bitácora
+
+| Campo | Detalle |
+|---|---|
+| Fecha | 22 de diciembre de 2026 |
+| Modalidad | Sesión escrita con stakeholder simulado por IA (no fue una reunión en vivo) |
+| Stakeholder | Analista de **Prevención de Fraude** en una fintech de pagos digitales en México (perfil compuesto de E0) |
+| Participantes del equipo | Benítez Pérez Kristian Leonel |
+| Qué se presentó | Resultados preliminares: reglas hacia fraude ([Fig. 1](modelado.qmd#reglas-de-asociación) y Tabla 3), comparación de modelos contra líneas base (Tabla 5), efecto del umbral (Fig. 3) y el modelo candidato en prueba con su umbral **preliminar** (primera fila de la Tabla B) |
+
+### Reacción (resumen fiel)
+
+**¿En qué me sirve?**
+
+- La regla "destino sin historial + madrugada + monto alto → fraude" (confianza 0.95) la pondría hoy
+  mismo como bloqueo. La de "madrugada → fraude" no: en su operación la madrugada no es tan rara y
+  no quiere bloquear a alguien por su horario.
+- Le llamó la atención que la regla que ya tienen (`TRANSFER` > 200,000) no detecte casi nada: "eso
+  confirma lo que les dije en septiembre, la regla fija no sirve".
+
+**¿Qué tan seguro es?**
+
+- "El modelo dice 0.95, ¿es 95 % de probabilidad de fraude?" No: el score no está calibrado. Quiere
+  que la confianza signifique algo antes de usarla para bloquear (es el objetivo C de E0).
+- Sobre la versión preliminar en prueba: marcaba **0.94 %** de las legítimas, casi el doble del
+  tope de 0.5 % que pidió. "Eso son 1,175 clientes bloqueados en dos semanas".
+
+**¿Qué hago con esto?**
+
+- La cola de revisión preliminar era **4.5 %** del volumen y su equipo aguanta 3 %. "Si me mandan
+  más de lo que puedo revisar, lo que pasa en la práctica es que se aprueba sin revisar".
+- De cada 5 bloqueos, 4 serían clientes legítimos (precisión 0.21). Lo acepta solo si el bloqueo es
+  "suave" (pedir confirmación en la app), no un congelamiento de la cuenta.
+
+### Brechas detectadas
+
+| # | Brecha | Qué la causa |
+|---|---|---|
+| 1 | El umbral elegido en validación no respeta en el futuro ni el tope de falsos positivos ni la capacidad de revisión | El umbral se fijaba con los modelos de los bloques de validación y luego el modelo se reentrenaba con todo: el score del modelo final no está en la misma escala |
+| 2 | El score no es una probabilidad | No se ha calibrado (pendiente para la entrega final) |
+| 3 | La precisión en el nivel alto es baja | Con 0.35 % de fraude, aun 0.5 % de legítimas marcadas son más casos que los fraudes |
+| 4 | La regla de madrugada puede no trasladarse a la operación real | En PaySim el fraude no baja de noche y lo legítimo sí; es un patrón del simulador |
+
+## Ajustes realizados
+
+### Ajuste 1. Cómo se fija el umbral {#ajuste-1}
+
+**Antes:** el umbral se fijaba juntando las predicciones de los 4 bloques de validación, y el modelo
+final se reentrenaba con todo entrenamiento.
+
+**Después:** el umbral se fija en el **bloque de validación más reciente**, con **el mismo modelo**
+que se usa después (entrenado con los días anteriores a ese bloque). Se cambia con `umbral:
+reciente` en `config.yaml`.
+
+**Cómo lo decidimos sin usar la prueba.** Simulamos los dos métodos dentro de entrenamiento, usando
+el último bloque de validación (días 13-15) como "futuro":
+
+{{< include resultados/clasif_diagnostico_umbral.md >}}
+
+: Tabla A. Los dos métodos aplicados al último bloque de validación (55 fraudes) {.striped}
+
+Con el método preliminar, en el bloque "futuro" se marcaba 0.8 % de las legítimas y 6.1 % del volumen
+iba a revisión; con el ajustado, 0.6 % y 3.0 %, detectando lo mismo (0.89 del monto). Eso basta
+para elegir el ajustado.
+
+**Evidencia en prueba (antes vs. después).** La prueba ya se había calculado una vez con la versión
+preliminar (es lo que vio el stakeholder). La comparación queda registrada:
+
+{{< include resultados/clasif_ajuste_umbral.md >}}
+
+: Tabla B. Prueba con el umbral preliminar y con el ajustado {.striped}
+
+| Medida en prueba | Antes | Después | Meta de E0 |
+|---|---|---|---|
+| Monto defraudado detectado en nivel alto | 95.3 % | 91.4 % | ≥ 70 % |
+| Legítimas marcadas en nivel alto | 0.94 % (1,175) | 0.53 % (656) | < 0.5 % |
+| Volumen a revisión humana | 4.5 % | 3.8 % | ≤ 3 % |
+| Precisión en nivel alto | 0.21 | 0.285 | — |
+
+Cedimos 4 puntos de monto detectado para casi cumplir el tope de falsos positivos. La revisión
+humana bajó pero **sigue arriba del 3 %**: en prueba la tasa de fraude es 4 veces la de
+entrenamiento y el umbral medio se mueve con eso.
+
+::: {.callout-note}
+Para ser transparentes: el modelo final se eligió **antes** de ver la prueba (Tabla 5) y el
+ajuste se justifica con la Tabla A, que no usa la prueba. Aun así, la prueba se miró dos veces (antes
+y después del checkpoint); lo dejamos registrado como limitación.
+:::
+
+### Lo que no cambiamos, y por qué
+
+- **Métrica principal (recall por monto) y tope de 0.5 %.** Son el criterio de éxito de E0; el
+  stakeholder no los objetó, objetó que no se cumplieran.
+- **Precisión baja (brecha 3).** No cambiamos el umbral para subirla: se puede, pero a costa de
+  dinero detectado (Tabla 6 de modelado). Lo que cambia es el **mensaje**: el nivel alto se propone
+  como bloqueo suave con confirmación en la app, no como congelamiento.
+- **Calibración (brecha 2).** Queda para la entrega final: calibrar el score (isotónica o Platt) con
+  el bloque de validación más reciente y medir el ECE, como pide E0.
+- **Regla de madrugada (brecha 4).** Ya se presentaba como "bajar el umbral y cubrir el turno", no como
+  bloqueo; se mantiene así.

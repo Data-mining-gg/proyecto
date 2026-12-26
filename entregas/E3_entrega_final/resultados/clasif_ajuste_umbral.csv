@@ -1,0 +1,3 @@
+metodo,elegido,umbral_alta,umbral_media,recall_monto_alta,recall_monto_alta_o_media,fpr_alta,volumen_media,volumen_alta,fraudes_alta,fraudes_media,fraudes_total,pr_auc
+"preliminar: umbral de todos los folds de validación, modelo reentrenado con todo entrenamiento",False,0.932264695930618,0.3865429321580078,0.9534602319057593,0.9835250252603887,0.009436386707142742,0.04492997198879552,0.011900760304121648,312,55,432,0.4898688480764655
+"ajustado: umbral del bloque de validación más reciente, con el mismo modelo que se usa",True,0.949373637214845,0.46826969301722454,0.9141141732789548,0.9801335346261345,0.005268314621179267,0.03847939175670268,0.007338935574229692,261,99,432,0.4956630791344929

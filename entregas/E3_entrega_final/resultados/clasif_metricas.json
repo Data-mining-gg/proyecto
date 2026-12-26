@@ -1,0 +1,115 @@
+{
+  "metodo_umbral": "reciente",
+  "diagnostico_umbral": [
+    {
+      "metodo": "preliminar: umbral de todos los folds de validación, modelo reentrenado con todo entrenamiento",
+      "recall_monto_alta": 0.8855487704247295,
+      "recall_monto_alta_o_media": 0.9744144936885345,
+      "fpr_alta": 0.008393473486037025,
+      "volumen_media": 0.061290290967179216,
+      "volumen_alta": 0.008771156126579053,
+      "fraudes_alta": 39,
+      "fraudes_media": 11,
+      "fraudes_total": 55
+    },
+    {
+      "metodo": "ajustado: umbral del bloque de validación más reciente, con el mismo modelo que se usa",
+      "recall_monto_alta": 0.8885512377117695,
+      "recall_monto_alta_o_media": 0.9674849667065676,
+      "fpr_alta": 0.00624607781612802,
+      "volumen_media": 0.030370740599182666,
+      "volumen_alta": 0.006605317574652829,
+      "fraudes_alta": 37,
+      "fraudes_media": 11,
+      "fraudes_total": 55
+    }
+  ],
+  "modelo_final": "boosting",
+  "nombre_modelo_final": "gradient boosting",
+  "hiperparametros": {
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 15
+  },
+  "umbral_alta": 0.949373637214845,
+  "umbral_media": 0.46826969301722454,
+  "fpr_max": 0.005,
+  "validacion": {
+    "familia": "boosting",
+    "params": {
+      "learning_rate": 0.05,
+      "max_leaf_nodes": 15
+    },
+    "recall_monto_media": 0.8548561725497609,
+    "recall_monto_de": 0.050927947077719415,
+    "precision_media": 0.08545842635491435,
+    "precision_de": 0.044102727321269124,
+    "recall_media": 0.5455089879632562,
+    "recall_de": 0.0873946502531656,
+    "f1_media": 0.14478268396041427,
+    "f1_de": 0.06454532769599751,
+    "pr_auc_media": 0.2658625888152378,
+    "pr_auc_de": 0.11459112373130026,
+    "roc_auc_media": 0.9613309856103505,
+    "roc_auc_de": 0.01495565991198633,
+    "fpr_media": 0.0049803506604413515,
+    "fpr_de": 2.5659881935232007e-05,
+    "segundos": 12.529829502105713
+  },
+  "prueba": {
+    "precision": 0.2846237731733915,
+    "recall": 0.6041666666666666,
+    "f1": 0.3869532987398072,
+    "recall_monto": 0.9141141732789548,
+    "fpr": 0.005268314621179267,
+    "roc_auc": 0.971577355988395,
+    "pr_auc": 0.4956630791344929,
+    "tasa_alerta": 0.007338935574229692,
+    "tp": 261,
+    "fp": 656,
+    "fn": 171,
+    "tn": 123862
+  },
+  "prueba_brier": 0.033561583726399835,
+  "prueba_tres_niveles": {
+    "recall_monto_alta": 0.9141141732789548,
+    "recall_monto_alta_o_media": 0.9801335346261345,
+    "fpr_alta": 0.005268314621179267,
+    "volumen_media": 0.03847939175670268,
+    "volumen_alta": 0.007338935574229692,
+    "fraudes_alta": 261,
+    "fraudes_media": 99,
+    "fraudes_total": 432
+  },
+  "lineas_base_prueba": {
+    "regla_actual": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "recall_monto": 0.0,
+      "fpr": 0.0,
+      "roc_auc": 0.5,
+      "pr_auc": 0.0034573829531812724,
+      "tasa_alerta": 0.0,
+      "tp": 0,
+      "fp": 0,
+      "fn": 432,
+      "tn": 124518
+    },
+    "regla_monto": {
+      "precision": 0.11142454160789844,
+      "recall": 0.18287037037037038,
+      "f1": 0.1384750219106047,
+      "recall_monto": 0.7198722749276192,
+      "fpr": 0.005059509468510577,
+      "roc_auc": 0.8790947802132429,
+      "pr_auc": 0.08281151720248334,
+      "tasa_alerta": 0.005674269707883153,
+      "tp": 79,
+      "fp": 630,
+      "fn": 353,
+      "tn": 123888
+    }
+  },
+  "meta_recall_monto": 0.7,
+  "revision_max": 0.03
+}
